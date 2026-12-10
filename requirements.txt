@@ -1,0 +1,3 @@
+# Python side: training the Q-learning agent and building the analysis report.
+# axelrod pulls in numpy, pandas, scipy, dask, matplotlib and PyTorch.
+axelrod==4.14.0

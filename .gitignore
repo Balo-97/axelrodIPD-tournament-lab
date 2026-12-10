@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+rl/out/runs/
+rl/out/ppo/runs/
+rl/out/ppo/pilot/
+tests/reference.json
+# local run logs (they hold machine paths)
+*.log
+# local editor and assistant settings
+.claude/
+.vscode/
+.idea/
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini

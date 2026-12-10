@@ -1,0 +1,17 @@
+\begin{tabular}{p{4.4cm}p{10.4cm}}
+\toprule
+Setting & Value \\
+\midrule
+Algorithm & one-step tabular Q-learning, $\varepsilon$-greedy, frozen after training \\
+Matches per run (episodes) & 300{,}000 \\
+Opponent per episode & uniform over the 48 strategies \\
+Match length & geometric, end chance $p = 0.00346$ after every move \\
+Discount & $\gamma = 1 - p = 0.99654$ \\
+Reward & the agent's stage payoff $(R,S,T,P) = (3,0,5,1)$, weighted by $1-\gamma$ \\
+Initial Q-values & $Q_0 = 3.0$ points per turn for both actions \\
+Exploration & $\varepsilon$ linear from 0.2 to 0.01 \\
+Learning rate & $\alpha = n^{-0.7}$ per state--action, floor 0.0 \\
+Runs & 32 seeds, best kept on validation \\
+Validation & 48 opponents $\times$ 20 matches, seeds 1001--1020 \\
+\bottomrule
+\end{tabular}

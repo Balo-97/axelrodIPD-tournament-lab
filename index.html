@@ -1,0 +1,759 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Axelrod Tournament Lab</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="description" content="Recreate Axelrod's second Prisoner's Dilemma tournament (top 20 entries), Gradual and Stewart & Plotkin's 2012 strategies, watch any match move by move, and see how a Q-learning agent and a PPO agent trained against the field play it.">
+<meta property="og:title" content="Axelrod Tournament Lab">
+<meta property="og:description" content="Run Axelrod's second Prisoner's Dilemma tournament in your browser, watch any match move by move, and pit two reinforcement-learning agents against the field.">
+<meta property="og:type" content="website">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='1' y='1' width='14' height='14' rx='3' fill='%232a62a8'/%3E%3Crect x='17' y='1' width='14' height='14' rx='3' fill='%23cf5427'/%3E%3Crect x='1' y='17' width='14' height='14' rx='3' fill='%232a62a8'/%3E%3Crect x='17' y='17' width='14' height='14' rx='3' fill='%232a62a8'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: a lab bench. Masthead with three views. Tournament = roster column beside
+   settings and results; Match = controls strip, scoreboard, move tape, chart, notes.
+   Tables use green-bar banding in blocks of five ranks, like a line-printer listing. */
+:root {
+  --paper: #f3f5f0;
+  --sheet: #fbfcf9;
+  --band: #e5eee1;
+  --ink: #17201b;
+  --ink-2: #48574e;
+  --ink-3: #6f7e75;
+  --rule: #d2dbce;
+  --rule-strong: #b5c2b2;
+  --accent: #2b684c;
+  --accent-ink: #f6fbf7;
+  --accent-soft: #d8e9dd;
+  --coop: #2a62a8;
+  --coop-ink: #f5f8fd;
+  --defect: #cf5427;
+  --defect-ink: #fff7f3;
+  --pa: #0f766e;
+  --pb: #a3367a;
+  --heat-lo: #eef3ea;
+  --heat-hi: #1f5a40;
+  --tip-bg: #17201b;
+  --tip-ink: #f3f5f0;
+  --shadow: 0 1px 2px rgba(23, 32, 27, 0.06);
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", "Cascadia Mono", Consolas, ui-monospace, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0d1210;
+    --sheet: #131a16;
+    --band: #18221c;
+    --ink: #e1e9e3;
+    --ink-2: #a8b6ad;
+    --ink-3: #7f8e85;
+    --rule: #27322c;
+    --rule-strong: #3b4841;
+    --accent: #62c393;
+    --accent-ink: #08130d;
+    --accent-soft: #1b3326;
+    --coop: #6aa6ee;
+    --coop-ink: #06121f;
+    --defect: #f0864f;
+    --defect-ink: #1f0c03;
+    --pa: #4dd0c2;
+    --pb: #e483c6;
+    --heat-lo: #151d18;
+    --heat-hi: #7ad3a4;
+    --tip-bg: #e1e9e3;
+    --tip-ink: #0d1210;
+    --shadow: none;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0d1210;
+  --sheet: #131a16;
+  --band: #18221c;
+  --ink: #e1e9e3;
+  --ink-2: #a8b6ad;
+  --ink-3: #7f8e85;
+  --rule: #27322c;
+  --rule-strong: #3b4841;
+  --accent: #62c393;
+  --accent-ink: #08130d;
+  --accent-soft: #1b3326;
+  --coop: #6aa6ee;
+  --coop-ink: #06121f;
+  --defect: #f0864f;
+  --defect-ink: #1f0c03;
+  --pa: #4dd0c2;
+  --pb: #e483c6;
+  --heat-lo: #151d18;
+  --heat-hi: #7ad3a4;
+  --tip-bg: #e1e9e3;
+  --tip-ink: #0d1210;
+  --shadow: none;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 400 14px/1.5 var(--font-body);
+}
+[hidden] { display: none !important; }
+a { color: var(--accent); text-underline-offset: 2px; }
+code { font-family: var(--font-mono); font-size: 0.92em; }
+h1, h2, h3 { text-wrap: balance; }
+button { font: 600 13px/1 var(--font-body); cursor: pointer; border-radius: 4px; }
+input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--coop); outline-offset: 2px; }
+
+.app {
+  max-width: 1320px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 0 40px;
+}
+
+/* Masthead */
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14px 24px;
+  padding-block: 22px 14px;
+  border-bottom: 1px solid var(--rule);
+  margin-bottom: 20px;
+}
+.brand { display: flex; gap: 14px; align-items: center; min-width: 0; }
+.brand-mark { width: 40px; height: 22px; flex: none; }
+.brand-mark .c { fill: var(--coop); }
+.brand-mark .d { fill: var(--defect); }
+h1 { font: 700 26px/1.05 var(--font-display); letter-spacing: 0.005em; margin: 0; }
+.tagline { margin: 5px 0 0; color: var(--ink-2); font-size: 13px; max-width: 72ch; }
+.site-links { margin: 6px 0 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; font-weight: 600; }
+.site-links a { color: var(--accent); }
+.tabs {
+  display: inline-flex;
+  border: 1px solid var(--rule-strong);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--sheet);
+}
+.tabs button {
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+}
+.tabs button + button { border-left: 1px solid var(--rule-strong); }
+.tabs button:hover { color: var(--ink); }
+.tabs button[aria-selected="true"] { background: var(--accent); color: var(--accent-ink); }
+
+/* Shared pieces */
+.panel {
+  background: var(--sheet);
+  border: 1px solid var(--rule);
+  border-radius: 6px;
+  box-shadow: var(--shadow);
+  padding: 14px 16px 16px;
+  min-width: 0;
+}
+.panel-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  margin-bottom: 12px;
+}
+h2 {
+  font: 600 13px/1.2 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+  color: var(--ink-2);
+  margin: 0;
+}
+h3 { font: 600 16px/1.25 var(--font-display); margin: 0; }
+.muted { color: var(--ink-3); }
+.hint { color: var(--ink-3); font-size: 12px; margin: 0; }
+.error { color: var(--defect); font-weight: 500; margin: 0; }
+.eyebrow {
+  font: 600 11px/1.2 var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-3);
+}
+.field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.field > label, legend {
+  font: 600 11px/1.2 var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--ink-3);
+  padding: 0;
+}
+fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+input[type="number"], input[type="search"], select {
+  font: 500 14px/1.2 var(--font-mono);
+  background: var(--paper);
+  border: 1px solid var(--rule-strong);
+  border-radius: 4px;
+  padding: 7px 8px;
+  min-width: 0;
+}
+select { font-family: var(--font-body); padding-right: 4px; }
+input[type="number"] { width: 92px; }
+.primary {
+  background: var(--accent);
+  color: var(--accent-ink);
+  border: 1px solid var(--accent);
+  padding: 10px 18px;
+}
+.primary:hover { filter: brightness(1.08); }
+.ghost {
+  background: transparent;
+  color: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  padding: 7px 10px;
+  font-weight: 500;
+}
+.ghost:hover { border-color: var(--ink-3); color: var(--ink); }
+.seg { display: inline-flex; border: 1px solid var(--rule-strong); border-radius: 4px; overflow: hidden; }
+.seg button {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink-2);
+  padding: 6px 10px;
+  font-weight: 500;
+}
+.seg button + button { border-left: 1px solid var(--rule-strong); }
+.seg button[aria-pressed="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none; }
+.swatch.pa { background: var(--pa); }
+.swatch.pb { background: var(--pb); }
+.dice { width: 12px; height: 12px; color: var(--ink-3); flex: none; vertical-align: -1px; }
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font: 500 11px/1 var(--font-mono);
+  color: var(--ink-2);
+  border: 1px solid var(--rule-strong);
+  border-radius: 3px;
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+.cell-glyph {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  font: 600 9px/14px var(--font-mono);
+  text-align: center;
+  vertical-align: -2px;
+}
+.cell-glyph.c { background: var(--coop); color: var(--coop-ink); }
+.cell-glyph.d { background: var(--defect); color: var(--defect-ink); }
+
+/* Tournament view */
+.tour-layout {
+  display: grid;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+.roster {
+  position: sticky;
+  top: max(12px, env(safe-area-inset-top, 0px));
+  max-height: calc(100vh - 24px);
+  display: flex;
+  flex-direction: column;
+  padding: 14px 0 0;
+}
+.roster > .panel-head, .preset-row { padding-inline: 14px; }
+.preset-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.preset-row .ghost { padding: 6px 8px; font-size: 12px; }
+.roster-list { overflow: auto; padding: 0 6px 10px; min-height: 0; }
+.rgroup { border-top: 1px solid var(--rule); padding: 10px 8px 6px; }
+.rgroup-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.rgroup-title { display: flex; align-items: center; gap: 8px; font: 600 14px/1.25 var(--font-display); cursor: pointer; }
+.rgroup-note { font-size: 12px; color: var(--ink-3); margin: 3px 0 6px; }
+.ritem {
+  display: grid;
+  grid-template-columns: 16px 20px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  padding: 3px 4px;
+  border-radius: 4px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ritem:hover { background: var(--band); }
+.ritem input, .rgroup-title input { margin: 0; accent-color: var(--accent); }
+.ritem .rank { font: 500 11px/1 var(--font-mono); color: var(--ink-3); text-align: right; }
+.ritem .rname { display: flex; align-items: center; gap: 5px; min-width: 0; }
+.ritem .rname span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ritem .tag { font: 500 11px/1 var(--font-mono); color: var(--ink-3); }
+.settings { display: flex; flex-wrap: wrap; gap: 14px 20px; align-items: flex-end; }
+.length-field .opts { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+.length-field label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink); white-space: nowrap; }
+.length-field input[type="radio"] { margin: 0; accent-color: var(--accent); }
+.length-field input[type="number"] { width: 96px; padding: 5px 6px; }
+.payoff-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.payoff-grid label { display: flex; align-items: center; gap: 4px; font: 600 12px/1 var(--font-mono); color: var(--ink-2); }
+.payoff-grid input { width: 54px; }
+.run-row { display: flex; align-items: center; gap: 8px 14px; flex-wrap: wrap; width: 100%; }
+.progress { width: 100%; display: flex; align-items: center; gap: 12px; }
+.progress .bar { flex: 1; height: 6px; background: var(--band); border-radius: 3px; overflow: hidden; }
+.progress .bar span { display: block; height: 100%; width: 0; background: var(--accent); }
+.progress-text { font: 500 12px var(--font-mono); color: var(--ink-2); white-space: nowrap; }
+.results { display: flex; flex-direction: column; gap: 20px; margin-top: 20px; }
+.summary { display: flex; flex-wrap: wrap; gap: 6px 28px; align-items: flex-end; justify-content: space-between; }
+.winner { font: 700 24px/1.15 var(--font-display); margin-top: 3px; }
+.winner .score { font: 500 15px var(--font-mono); color: var(--ink-2); margin-left: 8px; }
+.run-meta { font: 500 12px/1.5 var(--font-mono); color: var(--ink-3); margin: 0; max-width: 70ch; }
+.table-wrap { overflow-x: auto; }
+table.ranking { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.ranking th {
+  text-align: left;
+  font: 600 11px/1.25 var(--font-body);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ink-3);
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--rule-strong);
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+table.ranking th.num { text-align: right; }
+table.ranking td { padding: 5px 8px; white-space: nowrap; }
+table.ranking tr.band td { background: var(--band); }
+table.ranking td.num { text-align: right; font-family: var(--font-mono); }
+table.ranking td.pos { color: var(--ink-3); width: 2.5em; }
+table.ranking .sname { font-weight: 500; }
+table.ranking .name-cell { display: flex; align-items: center; gap: 6px; }
+.origin { font: 500 11px var(--font-mono); color: var(--ink-3); }
+.range { display: block; overflow: visible; }
+.range-axis { stroke: var(--rule); stroke-width: 1; }
+.range-line { stroke: var(--ink-2); stroke-width: 2; stroke-linecap: round; }
+.range-dot { fill: var(--ink-2); opacity: 0.6; }
+.range-med { fill: var(--accent); }
+.copy-area { width: 100%; min-height: 120px; margin-top: 10px; font: 12px/1.4 var(--font-mono); background: var(--paper); border: 1px solid var(--rule-strong); border-radius: 4px; padding: 8px; }
+.heat-wrap, .slope-wrap { overflow-x: auto; }
+.heat, .slope { display: block; }
+.heat text, .slope text { font: 500 10px var(--font-mono); fill: var(--ink-3); }
+.heat .rowlabel, .slope .name { font: 500 11.5px var(--font-body); fill: var(--ink-2); }
+.heat rect.cell { cursor: pointer; }
+.heat rect.cell:hover { stroke: var(--ink); stroke-width: 1.5; }
+.heat .diag { stroke: var(--ink-3); stroke-width: 1; opacity: 0.5; pointer-events: none; }
+.scale { display: flex; align-items: center; gap: 8px; font: 500 11px var(--font-mono); color: var(--ink-3); }
+.scale .ramp { width: 150px; height: 10px; border-radius: 2px; border: 1px solid var(--rule); }
+.slope .head { font: 600 11px var(--font-body); fill: var(--ink-3); letter-spacing: 0.06em; }
+.slope .link { fill: none; stroke-width: 1.6; }
+.slope .up { stroke: var(--pa); fill: var(--pa); }
+.slope .down { stroke: var(--pb); fill: var(--pb); }
+.slope .same { stroke: var(--ink-3); fill: var(--ink-3); }
+.slope .runrank { fill: var(--ink-3); }
+.stat-line { font: 500 13px var(--font-mono); color: var(--ink-2); margin: 0 0 10px; }
+
+/* Match view */
+.match-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto auto auto;
+  gap: 12px 14px;
+  align-items: end;
+}
+.match-controls select { width: 100%; }
+.player-label { display: flex; align-items: center; gap: 6px; }
+.icon-btn {
+  width: 36px;
+  height: 34px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  border: 1px solid var(--rule-strong);
+  color: var(--ink-2);
+}
+.icon-btn:hover { color: var(--ink); border-color: var(--ink-3); }
+.icon-btn svg { width: 18px; height: 18px; }
+.inline { display: flex; gap: 6px; }
+.inline input[type="number"] { width: 112px; }
+.payoff-note { grid-column: 1 / -1; margin: 0; }
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 14px;
+  border: 1px dashed var(--accent);
+  border-radius: 6px;
+  background: var(--accent-soft);
+  font-size: 13px;
+}
+.banner select { padding: 4px 6px; }
+#m-error { margin-top: 12px; }
+.scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.25fr);
+  gap: 16px 28px;
+  margin: 20px 0;
+  align-items: start;
+}
+.score-card { min-width: 0; }
+.score-card .who { display: flex; align-items: center; gap: 8px; font: 600 16px/1.2 var(--font-display); }
+.score-card .who span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-card .total { font: 600 40px/1.05 var(--font-mono); letter-spacing: -0.02em; margin-top: 6px; font-variant-numeric: tabular-nums; }
+.score-card .meta { color: var(--ink-2); font: 500 12px/1.6 var(--font-mono); }
+.score-card .verdict { margin-top: 6px; font: 600 13px var(--font-body); }
+.outcomes { display: grid; grid-template-columns: auto 1fr 1fr; gap: 3px; font-size: 12px; }
+.outcomes .head { font: 600 11px var(--font-body); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; display: flex; align-items: center; gap: 5px; padding: 2px 4px; }
+.outcomes .rowhead { justify-content: flex-start; padding-right: 8px; }
+.outcomes .cellbox {
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  padding: 6px 8px;
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-variant-numeric: tabular-nums;
+}
+.outcomes .count { font: 600 18px/1 var(--font-mono); }
+.outcomes .pay { font: 500 11px var(--font-mono); color: var(--ink-2); }
+.panel + .panel { margin-top: 16px; }
+.legend { display: flex; align-items: center; gap: 12px; font-size: 12px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.replay { display: flex; align-items: center; gap: 8px 10px; margin-left: auto; flex-wrap: wrap; }
+.replay input[type="range"] { width: 180px; accent-color: var(--accent); }
+.replay select { padding: 5px 6px; }
+.turnlabel { font: 500 12px var(--font-mono); color: var(--ink-2); min-width: 10ch; }
+.play-btn { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; }
+.play-btn svg { width: 12px; height: 12px; }
+.tape { --cell: 15px; --gap: 2px; --per-row: 50; display: flex; flex-direction: column; gap: 12px; overflow-x: auto; padding-bottom: 2px; }
+.tblock { display: grid; grid-template-columns: 16px repeat(var(--per-row), var(--cell)); gap: var(--gap); }
+.tblock .lbl { font: 600 10px/var(--cell) var(--font-mono); }
+.tblock .lbl.a { color: var(--pa); }
+.tblock .lbl.b { color: var(--pb); }
+.tick { font: 500 9px/10px var(--font-mono); color: var(--ink-3); height: 10px; white-space: nowrap; }
+.m {
+  height: var(--cell);
+  border-radius: 2px;
+  font: 600 clamp(8px, calc(var(--cell) * 0.56), 11px)/var(--cell) var(--font-mono);
+  text-align: center;
+  user-select: none;
+  cursor: default;
+}
+.m.c { background: var(--coop); color: var(--coop-ink); }
+.m.d { background: var(--defect); color: var(--defect-ink); }
+.m.future { background: var(--band); color: transparent; }
+.m.now { box-shadow: 0 0 0 2px var(--ink); position: relative; }
+.tape.tiny .m { font-size: 0; }
+.chart-wrap { position: relative; }
+.chart { display: block; width: 100%; overflow: visible; }
+.chart text { font: 500 10px var(--font-mono); fill: var(--ink-3); }
+.chart .grid { stroke: var(--rule); stroke-width: 1; }
+.chart .zero { stroke: var(--rule-strong); stroke-width: 1; }
+.chart .ref { stroke: var(--ink-3); stroke-dasharray: 3 4; stroke-width: 1; fill: none; opacity: 0.8; }
+.chart .line-a { stroke: var(--pa); stroke-width: 2; fill: none; }
+.chart .line-b { stroke: var(--pb); stroke-width: 2; fill: none; }
+.chart .line-diff { stroke: var(--ink-2); stroke-width: 1.6; fill: none; }
+.chart .area-a { fill: var(--pa); opacity: 0.16; }
+.chart .area-b { fill: var(--pb); opacity: 0.16; }
+.chart .label-a { fill: var(--pa); font-weight: 600; }
+.chart .label-b { fill: var(--pb); font-weight: 600; }
+.chart .playhead, .chart .guide { stroke: var(--ink); stroke-width: 1; }
+.chart .guide { opacity: 0.35; }
+.chart .hit { fill: transparent; }
+.match-lower { margin-top: 16px; display: flex; flex-direction: column; gap: 16px; }
+.sweep-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px 28px; align-items: start; }
+.winbar { display: flex; height: 26px; border-radius: 4px; overflow: hidden; border: 1px solid var(--rule); font: 600 11px/26px var(--font-mono); }
+.winbar div { min-width: 0; overflow: hidden; white-space: nowrap; text-align: center; }
+.winbar .wa { background: var(--pa); color: var(--paper); }
+.winbar .wd { background: var(--band); color: var(--ink-2); }
+.winbar .wb { background: var(--pb); color: var(--paper); }
+.sweep-stats { display: grid; grid-template-columns: auto auto auto; gap: 4px 16px; font: 500 12px/1.5 var(--font-mono); margin-top: 10px; justify-content: start; }
+.sweep-stats .k { color: var(--ink-3); font-family: var(--font-body); font-weight: 600; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; }
+.hist { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; }
+.hist text { font: 500 10px var(--font-mono); fill: var(--ink-3); }
+.hist .bar-a { fill: var(--pa); }
+.hist .bar-b { fill: var(--pb); }
+.hist .bar-0 { fill: var(--ink-3); }
+.reps-table { border-collapse: collapse; font: 500 12px var(--font-mono); font-variant-numeric: tabular-nums; }
+.reps-table th { font: 600 11px var(--font-body); color: var(--ink-3); text-transform: uppercase; letter-spacing: 0.06em; text-align: right; padding: 4px 10px; border-bottom: 1px solid var(--rule-strong); }
+.reps-table td { text-align: right; padding: 4px 10px; }
+.reps-table tr.current td { background: var(--accent-soft); }
+.notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; }
+.note-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.note .origin-line { font: 500 12px/1.5 var(--font-mono); color: var(--ink-3); margin: 6px 0 8px; }
+.note p { margin: 0 0 10px; max-width: 68ch; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.lib { font-size: 12px; color: var(--ink-3); }
+
+/* Strategies view */
+.strat-toolbar { display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; margin-bottom: 18px; }
+.strat-toolbar input[type="search"] { width: min(340px, 100%); font-family: var(--font-body); }
+.strat-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr)); gap: 14px; align-items: start; }
+.sgroup { grid-column: 1 / -1; margin-top: 10px; }
+.sgroup:first-child { margin-top: 0; }
+.sgroup p { margin: 4px 0 0; color: var(--ink-3); font-size: 13px; max-width: 75ch; }
+.scard { display: flex; flex-direction: column; gap: 8px; }
+.scard .top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.scard .rankno { font: 600 13px var(--font-mono); color: var(--ink-3); white-space: nowrap; }
+.scard .origin-line { font: 500 12px/1.5 var(--font-mono); color: var(--ink-3); margin: 0; }
+.scard p { margin: 0; }
+.scard .actions { display: flex; gap: 8px; margin-top: 4px; }
+
+/* Tooltip and colophon */
+.tip {
+  position: fixed;
+  z-index: 50;
+  pointer-events: none;
+  background: var(--tip-bg);
+  color: var(--tip-ink);
+  font: 500 12px/1.45 var(--font-body);
+  padding: 7px 10px;
+  border-radius: 4px;
+  max-width: 300px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.2);
+}
+.tip .mono { font-family: var(--font-mono); }
+.tip strong { font-weight: 600; }
+.colophon {
+  margin-top: 40px;
+  padding-top: 14px;
+  border-top: 1px solid var(--rule);
+  color: var(--ink-3);
+  font-size: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+}
+.colophon a { color: var(--ink-2); }
+
+@media (max-width: 1000px) {
+  .match-controls { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .tour-layout { grid-template-columns: minmax(0, 1fr); }
+  .roster { position: static; max-height: none; }
+  .roster-list { max-height: 380px; }
+  .scoreboard { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .scoreboard .outcomes { grid-column: 1 / -1; }
+  .sweep-grid, .notes { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 560px) {
+  h1 { font-size: 22px; }
+  .match-controls { grid-template-columns: minmax(0, 1fr) auto; }
+  .match-controls .player-field { grid-column: 1 / 2; }
+  #m-swap { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+  .score-card .total { font-size: 30px; }
+  .replay { margin-left: 0; }
+  .replay input[type="range"] { width: 140px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto !important; }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="masthead">
+    <div class="brand">
+      <svg class="brand-mark" viewBox="0 0 40 22" aria-hidden="true">
+        <rect class="c" x="0" y="0" width="9" height="9" rx="1.5"></rect>
+        <rect class="c" x="10.3" y="0" width="9" height="9" rx="1.5"></rect>
+        <rect class="d" x="20.6" y="0" width="9" height="9" rx="1.5"></rect>
+        <rect class="c" x="30.9" y="0" width="9" height="9" rx="1.5"></rect>
+        <rect class="c" x="0" y="12.5" width="9" height="9" rx="1.5"></rect>
+        <rect class="c" x="10.3" y="12.5" width="9" height="9" rx="1.5"></rect>
+        <rect class="c" x="20.6" y="12.5" width="9" height="9" rx="1.5"></rect>
+        <rect class="d" x="30.9" y="12.5" width="9" height="9" rx="1.5"></rect>
+      </svg>
+      <div>
+        <h1>Axelrod Tournament Lab</h1>
+        <p class="tagline">The top 20 entries of Axelrod's second Prisoner's Dilemma tournament, plus Gradual and the Stewart &amp; Plotkin (2012) strategies, ported from the Python <code>axelrod</code> library, and two reinforcement-learning agents trained against them.</p>
+        <nav class="site-links" aria-label="About this lab">
+          <a href="guide.html">How it works</a>
+          <a href="report/index.html">Learning agents report</a>
+          <a href="https://github.com/Balo-97/axelrod-tournament-lab">Source on GitHub</a>
+        </nav>
+      </div>
+    </div>
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button type="button" role="tab" id="tab-tournament" aria-controls="view-tournament" aria-selected="true">Tournament</button>
+      <button type="button" role="tab" id="tab-match" aria-controls="view-match" aria-selected="false" tabindex="-1">Match</button>
+      <button type="button" role="tab" id="tab-strategies" aria-controls="view-strategies" aria-selected="false" tabindex="-1">Strategies</button>
+    </nav>
+  </header>
+
+  <main>
+    <section id="view-tournament" class="view" role="tabpanel" aria-labelledby="tab-tournament">
+      <div class="tour-layout">
+        <aside class="panel roster" aria-labelledby="roster-title">
+          <div class="panel-head">
+            <h2 id="roster-title">Roster</h2>
+            <span id="roster-count" class="muted"></span>
+          </div>
+          <div id="roster-presets" class="preset-row"></div>
+          <div id="roster-list" class="roster-list"></div>
+        </aside>
+
+        <div class="tour-main">
+          <form id="tour-form" class="panel settings" novalidate>
+            <div class="field">
+              <label for="t-turns">Turns</label>
+              <input id="t-turns" type="number" min="1" max="5000" step="1" value="200">
+            </div>
+            <div class="field">
+              <label for="t-reps">Repetitions</label>
+              <input id="t-reps" type="number" min="1" max="100" step="1" value="5">
+            </div>
+            <div class="field">
+              <label for="t-noise">Noise</label>
+              <input id="t-noise" type="number" min="0" max="0.5" step="0.01" value="0">
+            </div>
+            <div class="field">
+              <label for="t-seed">Seed</label>
+              <input id="t-seed" type="number" min="0" max="4294967295" step="1" value="1">
+            </div>
+            <fieldset class="field length-field">
+              <legend>Match length</legend>
+              <div class="opts">
+                <label><input type="radio" name="t-length" id="t-length-fixed" value="fixed" checked> Fixed number of turns</label>
+                <label><input type="radio" name="t-length" id="t-length-prob" value="prob"> Ends at random, p =
+                  <input id="t-probend" type="number" min="0.0001" max="1" step="0.00001" value="0.00346" aria-label="Chance a match ends after each move"></label>
+              </div>
+            </fieldset>
+            <fieldset class="field">
+              <legend>Payoffs</legend>
+              <div class="payoff-grid">
+                <label for="t-r">R <input id="t-r" type="number" step="any" value="3"></label>
+                <label for="t-s">S <input id="t-s" type="number" step="any" value="0"></label>
+                <label for="t-t">T <input id="t-t" type="number" step="any" value="5"></label>
+                <label for="t-p">P <input id="t-p" type="number" step="any" value="1"></label>
+              </div>
+            </fieldset>
+            <div class="run-row">
+              <button type="submit" id="t-run" class="primary">Run tournament</button>
+              <span id="t-estimate" class="hint"></span>
+            </div>
+            <div id="t-progress" class="progress" hidden>
+              <div class="bar"><span></span></div>
+              <span class="progress-text"></span>
+            </div>
+            <p id="t-error" class="error" hidden></p>
+            <p class="hint">Axelrod's second tournament ended each move with chance 0.00346, a median of about 200 moves. The library's tutorial uses 200 fixed turns and 5 repetitions. With the same seed, the strategies ported from the library play exactly the moves the Python library plays.</p>
+          </form>
+          <div id="tour-results" class="results" aria-live="polite"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-match" class="view" role="tabpanel" aria-labelledby="tab-match" hidden>
+      <form id="match-form" class="panel match-controls" novalidate>
+        <div class="field player-field">
+          <label for="m-a" class="player-label"><span class="swatch pa"></span>Player A</label>
+          <select id="m-a"></select>
+        </div>
+        <button type="button" id="m-swap" class="icon-btn" aria-label="Swap players" title="Swap players">
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 7h11l-3-3M16 13H5l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="field player-field">
+          <label for="m-b" class="player-label"><span class="swatch pb"></span>Player B</label>
+          <select id="m-b"></select>
+        </div>
+        <div class="field">
+          <label for="m-turns">Turns</label>
+          <input id="m-turns" type="number" min="1" max="5000" step="1" value="200">
+        </div>
+        <div class="field">
+          <label for="m-noise">Noise</label>
+          <input id="m-noise" type="number" min="0" max="0.5" step="0.01" value="0">
+        </div>
+        <div class="field">
+          <label for="m-seed">Seed</label>
+          <div class="inline">
+            <input id="m-seed" type="number" min="0" max="4294967295" step="1" value="1">
+            <button type="button" id="m-reseed" class="ghost" title="Use a new random seed">New</button>
+          </div>
+        </div>
+        <p id="m-payoffs" class="hint payoff-note"></p>
+      </form>
+      <div id="m-banner" class="banner" hidden></div>
+      <p id="m-error" class="error" hidden></p>
+      <div id="m-score" class="scoreboard"></div>
+
+      <section class="panel" aria-labelledby="tape-title">
+        <div class="panel-head">
+          <h2 id="tape-title">Moves</h2>
+          <div class="legend">
+            <span><span class="cell-glyph c">C</span>Cooperate</span>
+            <span><span class="cell-glyph d">D</span>Defect</span>
+          </div>
+          <div class="replay">
+            <button type="button" id="m-play" class="ghost play-btn"></button>
+            <input id="m-scrub" type="range" min="0" max="200" value="200" aria-label="Turn">
+            <span id="m-turnlabel" class="turnlabel"></span>
+            <select id="m-speed" aria-label="Replay speed">
+              <option value="10">10 turns/s</option>
+              <option value="25">25 turns/s</option>
+              <option value="50" selected>50 turns/s</option>
+              <option value="100">100 turns/s</option>
+            </select>
+          </div>
+        </div>
+        <div id="m-tape" class="tape"></div>
+      </section>
+
+      <section class="panel" aria-labelledby="chart-title">
+        <div class="panel-head">
+          <h2 id="chart-title">Over the match</h2>
+          <div class="seg" role="group" aria-label="Chart">
+            <button type="button" data-mode="cumulative" aria-pressed="true">Total score</button>
+            <button type="button" data-mode="difference" aria-pressed="false">Score gap</button>
+            <button type="button" data-mode="cooperation" aria-pressed="false">Cooperation, last 10</button>
+          </div>
+        </div>
+        <div id="m-chart" class="chart-wrap"></div>
+      </section>
+
+      <div class="match-lower">
+        <section id="m-sweep" class="panel" aria-labelledby="sweep-title"></section>
+        <div id="m-notes" class="notes"></div>
+      </div>
+    </section>
+
+    <section id="view-strategies" class="view" role="tabpanel" aria-labelledby="tab-strategies" hidden>
+      <div class="strat-toolbar">
+        <input id="s-search" type="search" placeholder="Search by name, author or code (e.g. K75R)" aria-label="Search strategies">
+        <span id="s-count" class="hint"></span>
+      </div>
+      <div id="strat-list" class="strat-list"></div>
+    </section>
+  </main>
+
+  <footer class="colophon">
+    <span>Strategies follow the <a href="https://axelrod.readthedocs.io/en/fix-documentation/tutorials/index.html" target="_blank" rel="noopener">axelrod library documentation</a> and its <a href="https://github.com/Axelrod-Python/Axelrod" target="_blank" rel="noopener">source</a>.</span>
+    <span>Mauk (K78R) is translated from the original Fortran in <a href="https://github.com/Axelrod-Python/TourExec" target="_blank" rel="noopener">TourExec</a>.</span>
+    <span>Axelrod, "More Effective Choice in the Prisoner's Dilemma", 1980. Stewart &amp; Plotkin, PNAS 109(26), 2012. Beaufils, Delahaye &amp; Mathieu, 1997.</span>
+    <span>MIT license · <a href="https://github.com/Balo-97/axelrod-tournament-lab">source on GitHub</a></span>
+  </footer>
+</div>
+<div id="tip" class="tip" role="tooltip" hidden></div>
+<script src="js/engine.js"></script>
+<script src="js/agent_policy.js"></script>
+<script src="js/ppo_policy.js"></script>
+<script src="js/strategies.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>

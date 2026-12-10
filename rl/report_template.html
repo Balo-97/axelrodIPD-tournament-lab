@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Learning Agents Report</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+/* Layout: one reading column like a lab report on green-bar paper; figures full column
+   width, tables banded in blocks of five. A single light look on purpose: the figures
+   are static drawings on white. */
+:root {
+  --paper: #f6f7f2;
+  --sheet: #ffffff;
+  --band: #eaf1e6;
+  --ink: #17201b;
+  --ink-2: #48574e;
+  --ink-3: #6f7e75;
+  --rule: #d2dbce;
+  --coop: #2a62a8;
+  --defect: #cf5427;
+  --agent: #0f766e;
+  --font-display: "IBM Plex Sans Condensed", "Arial Narrow", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", Consolas, ui-monospace, monospace;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 15px/1.6 var(--font-body); }
+.page {
+  max-width: 940px;
+  margin: 0 auto;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 56px;
+}
+header { border-bottom: 2px solid var(--ink); padding-bottom: 14px; margin-bottom: 26px; }
+.eyebrow { font: 600 11px/1.3 var(--font-body); text-transform: uppercase; letter-spacing: 0.09em; color: var(--ink-3); }
+.eyebrow a { color: var(--coop); text-decoration: none; }
+.eyebrow a:hover { text-decoration: underline; }
+h1 { font: 700 32px/1.1 var(--font-display); margin: 6px 0 8px; text-wrap: balance; }
+h2 { font: 700 22px/1.2 var(--font-display); margin: 44px 0 6px; text-wrap: balance; }
+h2 .num { font-family: var(--font-mono); font-weight: 500; color: var(--ink-3); font-size: 15px; margin-right: 8px; }
+p { margin: 0 0 12px; max-width: 70ch; }
+.lede { font-size: 17px; color: var(--ink-2); }
+code, .mono { font-family: var(--font-mono); font-size: 0.9em; }
+.formula { font-family: var(--font-mono); font-size: 14px; background: var(--sheet); border-left: 3px solid var(--agent); padding: 8px 12px; margin: 10px 0 14px; overflow-x: auto; white-space: pre; }
+figure { margin: 16px 0 22px; background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 14px; overflow-x: auto; }
+figure svg { display: block; max-width: 100%; height: auto; }
+figcaption { font-size: 13px; color: var(--ink-2); margin-top: 8px; max-width: 72ch; }
+.facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 20px; margin: 18px 0; }
+.facts div { border-top: 1px solid var(--rule); padding-top: 6px; }
+.facts dt { font: 600 11px/1.3 var(--font-body); text-transform: uppercase; letter-spacing: 0.07em; color: var(--ink-3); }
+.facts dd { margin: 3px 0 0; font: 500 15px/1.4 var(--font-mono); }
+.table-wrap { overflow-x: auto; margin: 12px 0 18px; }
+table { border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+table.wide { width: 100%; }
+th { text-align: left; font: 600 11px/1.3 var(--font-body); text-transform: uppercase; letter-spacing: 0.06em; color: var(--ink-3); padding: 6px 8px; border-bottom: 1px solid var(--ink-3); white-space: nowrap; }
+td { padding: 4px 8px; border-bottom: 1px solid #edf1ea; white-space: nowrap; }
+tbody tr:nth-child(10n+6) td, tbody tr:nth-child(10n+7) td, tbody tr:nth-child(10n+8) td,
+tbody tr:nth-child(10n+9) td, tbody tr:nth-child(10n+10) td { background: var(--band); }
+table.stage td, table.stage th { padding: 8px 14px; border: 1px solid var(--rule); font-family: var(--font-mono); }
+table.stage th { background: var(--sheet); }
+.act { display: inline-block; width: 18px; text-align: center; border-radius: 2px; color: #fff; font: 600 11px/18px var(--font-mono); }
+.act.c { background: var(--coop); }
+.act.d { background: var(--defect); }
+details { margin: 10px 0 18px; }
+summary { cursor: pointer; font-weight: 600; color: var(--agent); }
+.callout { background: var(--sheet); border: 1px solid var(--rule); border-radius: 4px; padding: 12px 16px; margin: 14px 0; }
+footer { margin-top: 48px; padding-top: 12px; border-top: 1px solid var(--rule); font-size: 13px; color: var(--ink-3); }
+@media (max-width: 560px) {
+  h1 { font-size: 26px; }
+  .formula { font-size: 12.5px; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+<header>
+  <div class="eyebrow"><a href="../index.html">Axelrod Tournament Lab</a> · reinforcement learning · <a href="../guide.html">How it works</a></div>
+  <h1>Learning Agents Report</h1>
+  <p class="lede">A tabular Q-learning agent trained to win Axelrod's second tournament with random-length matches, opened up: the table it plays from, what it earns against each opponent, and its matches seen through z-transforms, poles, the Laplace transform and spectra. Section 8 sets a PPO agent, trained on the same states, beside it.</p>
+</header>
+
+<p>{{HEADLINE}}</p>
+<div class="table-wrap">{{TOP_TABLE}}</div>
+
+<dl class="facts">
+  <div><dt>Training matches</dt><dd>{{EPISODES}}</dd></div>
+  <div><dt>States in the table</dt><dd>{{STATES}}</dd></div>
+  <div><dt>Discount γ = 1 − p</dt><dd>{{GAMMA}}</dd></div>
+  <div><dt>End chance p per move</dt><dd>{{P_END}}</dd></div>
+  <div><dt>Exploration ε</dt><dd>{{EPSILON}}</dd></div>
+  <div><dt>Learning rate α</dt><dd>{{ALPHA}}</dd></div>
+</dl>
+
+<h2><span class="num">1</span>The lookup table</h2>
+<p>The agent is nothing but this table. Before each move it reads four things: the <strong>turn phase</strong>, the opponent's <strong>trust</strong> (share of moves it has cooperated: high ≥ 90%, mid ≥ 60%, low below), its <strong>reciprocity</strong> (R if the opponent cooperates clearly more after the agent's C than after its D, otherwise U), and the <strong>last two rounds</strong>. It then plays the move with the higher Q-value. Blue cells cooperate, orange cells defect; the deeper the colour, the bigger the gap between the two Q-values. Grey cells were visited fewer than {{MIN_VISITS}} times in training.</p>
+<figure>{{FIG_LOOKUP}}<figcaption>Rows are the last two rounds, oldest first; "CD DC" means the agent cooperated and the opponent defected two moves ago, then the agent defected and the opponent cooperated last move. The first five rows are the opening, before two rounds exist.</figcaption></figure>
+<details>
+  <summary>Every state with its Q-values (also in lookup_table.csv)</summary>
+  <p>Q-values are in points per turn: Q(s, a) is (1 − γ) times the expected discounted payoff of playing a in state s and following the table afterwards.</p>
+  <div class="table-wrap">{{LOOKUP_TABLE}}</div>
+</details>
+
+<h2><span class="num">2</span>Payoff tables</h2>
+<p>The stage game, scored for the agent first. Each match ends after any move with chance p, so the payoffs below are averages per turn over random-length matches.</p>
+<div class="table-wrap">{{STAGE_TABLE}}</div>
+<figure>{{FIG_PAYOFFS}}<figcaption>The agent's score per turn against each opponent (bars) and that opponent's score against the agent (dots), averaged over 20 random-end matches each.</figcaption></figure>
+<div class="table-wrap">{{PAYOFF_TABLE}}</div>
+
+<h2><span class="num">3</span>Value as a z-transform</h2>
+<p>Write r<sub>t</sub> for the agent's payoff on move t = 0, 1, 2, …. Its z-transform is R(z). With a random end, move t is played only if the match has survived t chances to stop, which happens with probability γ<sup>t</sup>. So the expected payoff of a match is R evaluated at z = 1/γ, and in points per turn:</p>
+<div class="formula">R(z) = Σ r_t z^(−t)        value = (1 − γ) · R(1/γ),   γ = 1 − p</div>
+<p>Q-learning estimates exactly this quantity from every state. Plotting the value against the end chance p shows how the agent's payoff is spread over time. A curve that rises to the left earns more later in the match, for example after a probe or an early fight. A curve that falls to the left front-loads its gains.</p>
+<figure>{{FIG_VALUES}}<figcaption>(1 − γ)·R(1/γ) for every opponent (grey) with a few highlighted, computed from the agent's mean reward sequence over {{SEEDS}} replays of {{TURNS}} moves. The vertical line is Axelrod's p = 0.00346.</figcaption></figure>
+<div class="callout">Consistency check: the learned value of the opening state, max Q(start) = <strong>{{LEARNED_START}}</strong> points per turn, against the z-transform of the realised rewards at z = 1/γ averaged over the opponents, <strong>{{MEAN_VALUE}}</strong>. Q-learning usually overstates values a little, because the max over noisy estimates is biased upward; the gap between the two numbers is that bias.</div>
+
+<h2><span class="num">4</span>Poles of each matchup</h2>
+<p>Each matchup is summarised as a Markov chain over the four joint moves CC, CD, DC, DD (agent first), fitted from the replays. Its expected payoff sequence then has a rational z-transform:</p>
+<div class="formula">Y(z) = z · rᵀ (zI − Mᵀ)⁻¹ π₀</div>
+<p>Here M is the fitted transition matrix, π₀ the distribution of the first move pair, and r the agent's payoff in each joint state. The poles (×) are the eigenvalues of M. One always sits at z = 1: the long-run average. A pole near −1 is a C/D echo that alternates every move, complex poles are longer cycles, and poles near 0 die out at once. Zeros (○) are where the opening state cancels a mode.</p>
+<figure>{{FIG_POLES}}<figcaption>Pole–zero plots inside the unit circle, ordered from the agent's best opponent to its worst. Only the joint states a matchup actually reached are modelled.</figcaption></figure>
+
+<h2><span class="num">5</span>The Laplace / s-plane view</h2>
+<p>The same story in continuous time. Treat the reward as a step signal, r(t) = r<sub>n</sub> on [n, n + 1), and stop the match at exponential rate s. The per-turn value is then s times the Laplace transform of r, and the substitution z = e<sup>s</sup> carries every pole λ of the z-plane to s = ln λ:</p>
+<div class="formula">s·L{r}(s) = (1 − e^(−s)) · R(e^s)        at s = −ln γ this equals (1 − γ) · R(1/γ)</div>
+<p>The unit circle becomes the imaginary axis and the inside of the circle the left half-plane. Re s is the decay per move and Im s the frequency, with an echo at Im s = π.</p>
+<figure>{{FIG_SPLANE}}<figcaption>Left: every matchup's poles mapped to the s-plane (highlighted opponents in orange); the pole at s = 0 is left out. Right: per-turn value under exponential stopping for the highlighted opponents; the vertical line is s = −ln γ, Axelrod's setting.</figcaption></figure>
+
+<h2><span class="num">6</span>Spectrum of the moves</h2>
+<p>The cooperation sequence (1 for C, 0 for D, mean removed) evaluated on the unit circle z = e<sup>iω</sup> gives its periodogram. Steady cooperation has almost no power. A probe followed by an echo puts power at ω = π, a defection every k moves at 2π/k, and noise spreads evenly.</p>
+<figure>{{FIG_SPECTRUM}}<figcaption>Top: the agent's spectrum against every opponent (rows ordered by the agent's score). Bottom: agent and opponent spectra in two matchups.</figcaption></figure>
+
+<h2><span class="num">7</span>Training</h2>
+<p>Each training episode is one random-end match against an opponent drawn uniformly from the 48 strategies. After every move the agent updates Q(s, a) toward (1 − γ)·r + γ·max Q(s′, ·). Runs from different seeds settle on quite different policies, so several were trained and the best on held-out validation matches was kept.</p>
+<figure>{{FIG_TRAINING}}<figcaption>Reward per turn during training (rolling mean, exploration included) and the exploration rate ε.</figcaption></figure>
+<div class="table-wrap">{{SELECTION_TABLE}}</div>
+{{PPO_SECTION}}
+<footer>Generated by <code>python -m rl.report</code> from rl/out/policy.json, rl/out/evaluation.json and, for section 8, rl/out/ppo/. Matches are played with the axelrod library {{AXELROD}}; Mauk (K78R) is the project's translation of the original Fortran.</footer>
+</div>
+</body>
+</html>

@@ -1,0 +1,18 @@
+\begin{tabular}{p{3.6cm}p{4.6cm}rrcr}
+\toprule
+State & Meaning & P(C) & V & Q plays & Visits \\
+\midrule
+\texttt{1-10|high|R|-- --} & opening move & 1.000 & 3.0062 & C & 300{,}000 \\
+\texttt{1-10|high|R|-- CC} & move 2 after mutual cooperation & 1.000 & 3.0479 & C & 251{,}246 \\
+\texttt{1-10|high|R|CC CC} & two rounds of mutual cooperation, early & 1.000 & 3.0662 & D & 1{,}850{,}866 \\
+\texttt{11-40|high|R|CC CC} & same, turns 11-40 & 0.549 & 3.0603 & D & 939{,}610 \\
+\texttt{41-100|high|R|CC CC} & same, turns 41-100 & 1.000 & 2.9881 & C & 5{,}323{,}123 \\
+\texttt{101+|high|R|CC CC} & same, turns 101+ & 0.999 & 2.9969 & C & 28{,}123{,}079 \\
+\texttt{41-100|high|U|CC CC} & cooperative but unresponsive opponent & 0.806 & 3.2929 & D & 1{,}078{,}407 \\
+\texttt{41-100|high|U|DC CC} & it let the last defection pass & 0.000 & 3.4160 & D & 1{,}667{,}820 \\
+\texttt{101+|low|U|DD DD} & mutual defection, unresponsive & 0.002 & 1.7294 & D & 2{,}688{,}682 \\
+\texttt{101+|low|R|DD DD} & mutual defection, reciprocal & 0.554 & 2.1881 & D & 15{,}335 \\
+\texttt{101+|mid|R|CD DC} & echo: it retaliated, opponent returned to C & 0.994 & 2.8164 & C & 70{,}665 \\
+\texttt{101+|mid|R|DC CD} & echo: opponent retaliates for its defection & 0.961 & 2.8226 & C & 107{,}291 \\
+\bottomrule
+\end{tabular}

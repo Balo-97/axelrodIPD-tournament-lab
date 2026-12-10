@@ -1,0 +1,17 @@
+\begin{tabular}{p{4.4cm}p{10.4cm}}
+\toprule
+Setting & Value \\
+\midrule
+Algorithm & PPO with a clipped objective, GAE and a tabular critic; sampling policy, frozen after training \\
+Policy & one logit per state, $P(C \mid s) = \sigma(\theta_s)$, initially $\theta_s = 0$ \\
+Critic & a value per state, $V_0 = 3$; moves to the batch mean of its $\lambda$-returns with weight $1-(1-0.001)^n$ \\
+Matches per run (episodes) & 300{,}000 \\
+Update & 32 matches, then 4 epochs of 4 minibatches; 9{,}375 updates \\
+Advantages & GAE with $\lambda = 0.95$, normalised per batch \\
+Clipping & $\epsilon = 0.2$ \\
+Step size & 0.3 on the logits, falling linearly to 0 of it; each state's gradient averaged over $\max(n_s, 25)$ samples \\
+Entropy bonus & $c$ linear from 0.01 to 0 \\
+Discount, reward & as for Q-learning: $\gamma = 1 - p$, stage payoff weighted by $1-\gamma$ \\
+Runs & 32 seeds, best kept on the same validation matches \\
+\bottomrule
+\end{tabular}

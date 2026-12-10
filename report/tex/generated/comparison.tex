@@ -1,0 +1,15 @@
+\begin{tabular}{p{5.4cm}p{4.5cm}p{4.5cm}}
+\toprule
+Measure & Q-learning agent & PPO agent \\
+\midrule
+Validation score of the kept run & 2.8854 & 2.9632 \\
+Validation score over all runs, mean (sd) & 2.793 (0.079) & 2.934 (0.019) \\
+Head-to-head score, seeds 1--20 & 2.896 & 2.953 \\
+Reference tournament, seed 1 & rank 1, 2.914 & rank 1, 2.951 \\
+Tournament seeds 1--30 & 13 won, 27 top three, median 2, worst 5 & 30 won, 30 top three, median 1, worst 1 \\
+Fresh seeds 101--130 & 8 won, 26 top three, median 2, worst 9 & 30 won, 30 top three, median 1, worst 1 \\
+Against each other, 20 matches & 3.450 & 2.138 \\
+States in the table & 365 & 365 \\
+Moves played & greedy, deterministic & sampled, stochastic \\
+\bottomrule
+\end{tabular}

@@ -1,0 +1,1329 @@
+% Tabular Q-Learning and PPO Agents for Axelrod's Second Tournament
+%
+% Hand-written main file. Every number, table and figure it quotes comes from
+% generated/ and figures/, which `python -m rl.paper` rebuilds from the
+% training outputs. Compile here with any LaTeX engine, for example
+%   latexmk -pdf agent_report.tex      or      tectonic agent_report.tex
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[a4paper,margin=2.3cm]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{microtype}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage[font=small,labelfont=bf]{caption}
+\usepackage{float}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+\input{generated/numbers.tex}
+
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\Q}{\tilde{Q}}
+
+\title{Tabular Q-Learning and PPO Agents for Axelrod's Second Tournament\\[6pt]
+\large Training, methods, lookup tables and error measurement}
+\author{AxelrodeRL project}
+\date{2 November 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+We train a tabular Q-learning agent to play the iterated Prisoner's Dilemma against
+48 strategies: 30 of the 63 entries of Axelrod's second tournament (its top 20 and ten
+more), two versions of Gradual, and the strategies of Stewart and Plotkin's 2012
+tournament. As in Axelrod's tournament, a
+match ends after every move with probability $p=\PEnd{}$, and we fold this
+random end into a discount factor $\gamma=1-p$. The agent's state combines the turn
+phase, how often the opponent has cooperated, a reciprocity test and the last two
+rounds; it met \NumStates{} states in training. We trained \NumRuns{} independent
+runs of \NumEpisodes{} matches each and kept the best on held-out validation
+matches. The frozen agent ranks first of \TourPlayers{} in the reference
+\code{axelrod} tournament (seed \TourSeed{}, \TourScore{} points per turn against
+\TourSecondScore{} for \TourSecond{}). On \FreshSeeds{} fresh tournament seeds it ranks
+first in \FreshWins{}, with median rank \FreshMedian{}, so it is competitive with the
+best strategies rather than dominant. A second agent, trained with proximal policy
+optimisation (PPO) on the same state and budget, keeps a probability of cooperating in
+each state and plays by sampling from it. It ranks first in \PpoFreshWins{} of the
+\FreshSeeds{} fresh seeds and in \PpoRobWins{} of \RobSeeds{} others. Its runs fall into
+two groups, depending on whether they learned to exploit forgiving opponents from move 41
+or only after move 100. The report documents the methods, the reward weighting, the
+lookup tables and how they are created, and a set of error measures. They show that both
+tables are locally consistent, but their values are biased wherever one state stands for
+very different opponents: through exploration and the maximum for Q-learning, through
+bootstrapping for PPO.
+\end{abstract}
+
+\tableofcontents
+\newpage
+
+%=============================================================================
+\section{Introduction}
+%=============================================================================
+
+Axelrod's computer tournaments asked which rule does best in a round robin of the
+iterated Prisoner's Dilemma \cite{axelrod1980b}. This project recreates his second
+tournament in the open-source \code{axelrod} library
+(version \AxelrodVersion{}) and an app that replays it move for move. It then asks
+whether a model-free reinforcement-learning agent can learn, from play alone, to win
+that tournament. Two design goals shaped the agent:
+
+\begin{itemize}
+  \item \textbf{Model-free.} The agent never sees the opponents' code or a model of the
+  game's dynamics; it learns from the payoffs of matches it plays.
+  \item \textbf{Interpretable.} The learned policy is a lookup table over a small set of
+  named features, so every move can be traced to one table cell and its two Q-values.
+\end{itemize}
+
+\paragraph{Results in brief.}
+\begin{itemize}
+  \item Reference tournament (\code{axelrod.Tournament}, \TourPlayers{} players,
+        \TourReps{} repetitions, seed \TourSeed{}): rank \TourRank{} with \TourScore{}
+        points per turn, ahead of \TourSecond{} (\TourSecondScore{}) and \TourThird{}
+        (\TourThirdScore{}).
+  \item Fresh seeds \FreshFirst{}--\FreshLast{}, never used before: first in \FreshWins{}
+        of \FreshSeeds{}, top three in \FreshTopThree{}, median rank \FreshMedian{}, worst
+        \FreshWorst{}. Seeds 1--\RobSeeds{}: first in \RobWins{}, top three in
+        \RobTopThree{}, median \RobMedian{}, worst \RobWorst{}.
+  \item Head-to-head, the agent averages \HtoHMean{} points per turn over the 48
+        opponents.
+  \item Training is unstable: the \NumRuns{} runs reach validation scores from
+        \ValMin{} to \ValMax{} points per turn (mean \ValMean{}, standard deviation
+        \ValSd{}), so selecting among runs matters.
+  \item A PPO agent on the same state and budget (Section~\ref{sec:ppo}) ranks first in
+        its reference tournament (\PpoTourScore{} points per turn), in \PpoFreshWins{} of
+        the \FreshSeeds{} fresh seeds and in \PpoRobWins{} of seeds 1--\RobSeeds{}.
+        Head-to-head it averages \PpoHtoHMean{}, but it loses to the Q-learning agent when
+        the two meet.
+  \item Its worst run beats the best Q-learning run on validation. The \PpoRuns{} runs fall
+        into two groups that differ in one habit, learned or missed in two states.
+\end{itemize}
+
+%=============================================================================
+\section{The game and the field}
+%=============================================================================
+
+\subsection{Stage game and reward weights}
+
+Each round both players choose cooperate (C) or defect (D) at once and receive the
+payoffs of Table~\ref{tab:stage}. The agent's reward on a move is simply its own
+stage payoff, $r_t=u(a_t,b_t)\in\{0,1,3,5\}$, where $a_t$ is its move and $b_t$ the
+opponent's. There is no reward shaping: the agent maximises its own payoff, not its
+margin over the opponent, which is also how Axelrod ranked strategies. The payoffs
+satisfy the dilemma's conditions $T>R>P>S$ and $2R>T+S$.
+
+\begin{table}[H]
+\centering
+\begin{tabular}{lcc}
+\toprule
+ & Opponent C & Opponent D \\
+\midrule
+Agent C & $R=3$, \; $3$ & $S=0$, \; $T=5$ \\
+Agent D & $T=5$, \; $S=0$ & $P=1$, \; $1$ \\
+\bottomrule
+\end{tabular}
+\caption{Payoffs (agent first, opponent second). These are the reward weights: the
+agent receives $r_t=u(a_t,b_t)$ after every move.}
+\label{tab:stage}
+\end{table}
+
+\subsection{Matches with a random end}
+
+After every move the match ends with probability $p=\PEnd{}$, Axelrod's setting for
+his second tournament. The number of moves $N$ is therefore geometric:
+\begin{equation}
+  \Pr(N=n)=p\,(1-p)^{n-1},\qquad \mathbb{E}[N]=\frac1p\approx\MeanLength{},\qquad
+  \operatorname{median}(N)\approx\frac{\ln 2}{-\ln(1-p)}\approx\MedianLength{}.
+\end{equation}
+Lengths are drawn by inverse-transform sampling,
+$N=\lceil \ln(1-u)/\ln(1-p)\rceil$ with $u$ uniform on $[0,1)$, exactly as the library's
+\code{sample\_length} does. The longest match in the chosen training run lasted
+\TrainLongest{} moves.
+
+\subsection{From a random end to a discount factor}
+\label{sec:discount}
+
+Move $t=0,1,2,\dots$ is played only if the match has survived $t$ chances to end, which
+happens with probability $(1-p)^t$. For any sequence of rewards the expected payoff of a
+match is therefore
+\begin{equation}
+  \mathbb{E}\Big[\sum_{t=0}^{N-1} r_t\Big]=\sum_{t=0}^{\infty}\Pr(N>t)\,r_t
+  =\sum_{t=0}^{\infty}\gamma^{t} r_t,\qquad \gamma=1-p=\GammaValue{}.
+  \label{eq:discount}
+\end{equation}
+Maximising the expected payoff of a random-length match is the same as maximising a
+discounted infinite-horizon return. Because the geometric distribution is memoryless,
+the expected number of remaining moves is $1/p\approx\MeanLength{}$ at every turn. The
+number of moves left is therefore neither observable nor informative, and it is not
+part of the state. The end enters only through $\gamma$, while the turn count stays in
+the state because many opponents change behaviour at fixed turns.
+
+Table~\ref{tab:weights} shows how the discount weighs the moves of a match. Half of
+all the weight lies in the first \MedianLength{} moves, and 97\% in the first thousand.
+
+\begin{table}[H]
+\centering
+\input{generated/weights.tex}
+\caption{Weight of single moves and cumulative share of the total weight under
+$\gamma=\GammaValue{}$. The weights sum to one, which is why values are quoted in points
+per turn (Section~\ref{sec:scale}).}
+\label{tab:weights}
+\end{table}
+
+\subsection{The field}
+\label{sec:field}
+
+The agent faces 48 strategies, listed in Table~\ref{tab:field} (Appendix~\ref{app:field}):
+\begin{itemize}
+  \item the top 20 entries of Axelrod's second tournament plus the ten further entries
+        the library implements (30 of the 63);
+  \item Gradual and Original Gradual \cite{beaufils1997};
+  \item the strategies of Stewart and Plotkin's tournament \cite{stewart2012}, including
+        the zero-determinant strategies ZD-GTFT-2 and ZD-Extort-2.
+\end{itemize}
+Every strategy is the library's own implementation except Fred Mauk's K78R. The
+library lacks it, so we translated it from the original Fortran (it calls Graaskamp's
+first-tournament routine \code{GRASR}). Random numbers follow the library's seeding chain,
+so a given tournament seed reproduces the same matches in Python and in the project's
+JavaScript app. Two parity tests confirm this. The app's engine matches the library on
+\ParityLibrary{} interactions across four tournament configurations. It also matches
+the full \TourPlayers{}-player tournament of Section~\ref{sec:tournaments}, agent and
+Mauk included, on all \ParityAgent{} interactions.
+
+%=============================================================================
+\section{The agent}
+%=============================================================================
+
+\subsection{State}
+\label{sec:state}
+
+Before each move the agent summarises the match so far in four features. Let the
+current move be number $t$ (from 1), let $c_t$ be the opponent's cooperations so far,
+and let $n_{xy}$ count the opponent's replies $y$ that followed an agent move $x$ one
+round earlier.
+
+\begin{description}
+  \item[Phase] the turn number in four buckets: 1--10, 11--40, 41--100 and 101+. Many
+        opponents act on fixed turns, for example a probe on move 37, a check on move 21
+        or a score test every sixth move.
+  \item[Trust] the opponent's cooperation rate $\tau_t=c_t/(t-1)$, with $\tau_1=1$,
+        binned as high ($\tau\ge0.9$), mid ($\tau\ge0.6$) or low.
+  \item[Reciprocity] whether the opponent's cooperation follows the agent's:
+  \begin{equation}
+    \pi_C=\frac{n_{CC}+1}{n_{C\cdot}+1},\qquad
+    \pi_D=\frac{n_{DC}}{n_{D\cdot}+1},\qquad
+    \kappa=\pi_C-\pi_D,
+  \end{equation}
+  labelled R (reciprocal) if $\kappa\ge0.5$ and U (unresponsive) otherwise. The
+  pseudo-counts are one imagined C after the agent's C and one imagined D after its D,
+  so an opponent counts as reciprocal until play shows otherwise.
+  \item[Last two rounds] both players' moves in the previous two rounds, oldest
+        first, for example \code{CD DC}; \code{--} marks a round not yet played.
+\end{description}
+
+A state is written as a key such as \code{11-40|high|R|CC CD}. There are
+$4\times3\times2\times21=504$ possible keys: the last two rounds take 21 values, counting
+the opening. The agent met \NumStates{} of them in training, and \NumStatesVisited{} at
+least 100 times.
+
+Reciprocity separates opponents that the other features confuse. Cooperator and Tit For
+Tat both cooperate almost always, so their trust and last two rounds look alike, but Tit
+For Tat answers a defection and Cooperator does not. With this feature the agent can
+exploit the one without provoking the other (Section~\ref{sec:lookup}).
+
+\subsection{Actions and policy}
+
+The agent plays the greedy action of its table, and cooperates when the two Q-values tie:
+\begin{equation}
+  \pi(s)=\begin{cases}C & \text{if } \Q(s,C)\ge\Q(s,D),\\ D & \text{otherwise.}\end{cases}
+\end{equation}
+States the agent never met in training fall back to Tit For Tat. After training the
+table is frozen. Within a match the agent remembers only its features, and nothing
+carries over from one match to the next.
+
+\subsection{Value scale}
+\label{sec:scale}
+
+Q-values are kept in points per turn:
+\begin{equation}
+  \Q(s,a)=(1-\gamma)\,\mathbb{E}\Big[\sum_{k\ge0}\gamma^k r_{t+k}\,\Big|\,s_t=s,\,a_t=a\Big].
+\end{equation}
+Since the weights $(1-\gamma)\gamma^k$ sum to one, $\Q=3$ means ``worth mutual
+cooperation from here on''. By equation~\eqref{eq:discount} it is also the expected
+payoff per turn of the rest of a random-length match.
+
+%=============================================================================
+\section{Learning method}
+%=============================================================================
+
+\subsection{Update rule and reward weighting}
+
+The agent learns by one-step tabular Q-learning \cite{watkins1992}. After every move
+it updates the value of the state--action pair it just used:
+\begin{equation}
+  \Q(s_t,a_t)\leftarrow\Q(s_t,a_t)+\alpha_n\Big[(1-\gamma)\,r_t+\gamma\max_{a'}\Q(s_{t+1},a')-\Q(s_t,a_t)\Big].
+  \label{eq:update}
+\end{equation}
+The immediate reward enters with weight $1-\gamma=\PEnd{}$ and the future with weight
+$\gamma$, which keeps $\Q$ on the per-turn scale. The bracket is the temporal-difference
+(TD) error $\delta_t$.
+
+The last move of a match also bootstraps from the next state. The random end is
+already priced into $\gamma$ (equation~\eqref{eq:discount}), so treating it as terminal as
+well would count it twice. A sampled match length only decides how far one
+trajectory runs.
+
+\subsection{Exploration, learning rate and initial values}
+
+\begin{description}
+  \item[Exploration] $\varepsilon$-greedy: with probability $\varepsilon$ a uniformly
+        random move, otherwise the greedy one. $\varepsilon$ falls linearly from
+        $\varepsilon_0=\EpsStart{}$ to $\varepsilon_1=\EpsEnd{}$ over training.
+  \item[Learning rate] each state--action pair has its own visit count $n$ and step size
+        $\alpha_n=n^{-\omega}$ with $\omega=\AlphaPower{}$, and no lower bound. For exponents in $(1/2,1]$ the
+        steps satisfy the Robbins--Monro conditions $\sum\alpha_n=\infty$ and
+        $\sum\alpha_n^2<\infty$. A decaying step lets late updates average over
+        hundreds of matches, and so over the whole field, instead of chasing the last few
+        opponents (Section~\ref{sec:design}).
+  \item[Initial values] $\Q_0=\QInit{}$ for both actions, the value of mutual
+        cooperation. This is mildly optimistic, since few states are worth that much, so
+        untried actions look attractive until tried.
+\end{description}
+
+\subsection{Episodes}
+
+One episode is one match. Its opponent is drawn uniformly from the 48 strategies, and
+its length from the geometric distribution. Stochastic opponents get their own random
+seed from the training generator. Algorithm~\ref{alg:train} gives the loop, and
+Table~\ref{tab:hyper} collects every setting.
+
+\begin{algorithm}[H]
+\caption{Training one run}
+\label{alg:train}
+\begin{algorithmic}[1]
+\State $\Q(s,a)\gets\QInit$ for every state met, $n(s,a)\gets0$
+\For{episode $e=0,\dots,E-1$}
+  \State $\varepsilon\gets\varepsilon_0+(\varepsilon_1-\varepsilon_0)\,e/(E-1)$
+  \State draw an opponent uniformly from the field; seed it if it is stochastic
+  \State draw the match length $N$ (geometric, end chance $p$)
+  \State $s\gets$ opening state
+  \For{$t=0,\dots,N-1$}
+    \State $a\gets$ random move with probability $\varepsilon$, otherwise $\pi(s)$
+    \State $b\gets$ opponent's move; $r\gets u(a,b)$
+    \State update the features with $(a,b)$; $s'\gets$ new state
+    \State $n(s,a)\gets n(s,a)+1$; \quad $\alpha\gets n(s,a)^{-\omega}$
+    \State $\Q(s,a)\gets\Q(s,a)+\alpha\big[(1-\gamma)r+\gamma\max_{a'}\Q(s',a')-\Q(s,a)\big]$
+    \State $s\gets s'$
+  \EndFor
+\EndFor
+\State \Return the frozen table $\Q$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/hyper.tex}
+\caption{Training settings of every run.}
+\label{tab:hyper}
+\end{table}
+
+\subsection{Several runs, one agent}
+\label{sec:selection}
+
+Identical settings with different random seeds lead to very different tables
+(Figure~\ref{fig:runs}). Some runs find a policy that beats the field's best
+strategies; others settle on one that ranks in the middle. We therefore trained
+\NumRuns{} runs and kept the one with the best \emph{validation score}: the agent's mean
+points per turn over the 48 opponents, 20 random-end matches each, on seeds
+\ValLo{}--\ValHi{}, which serve only for validation. Seed \ChosenSeed{} won with
+\ValScore{}; Table~\ref{tab:runs} (Appendix~\ref{app:runs}) lists every run. Scored
+instead by wins in ten validation tournaments (tournament seeds 1001--1010), the same run
+ties for the most wins, so the choice does not depend on the criterion.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{runs.pdf}
+\caption{Validation scores of the \NumRuns{} training runs. Mean \ValMean{}, standard
+deviation \ValSd{}, range \ValMin{}--\ValMax{}.}
+\label{fig:runs}
+\end{figure}
+
+Each run took about \TrainMinutes{} minutes for \StepsChosen{} million moves on one CPU
+core. Runs were trained 16 at a time in parallel.
+
+%=============================================================================
+\section{How the design was chosen}
+\label{sec:design}
+%=============================================================================
+
+The final design came out of the experiments summarised in Table~\ref{tab:design}.
+For speed, design variants were compared with a JavaScript copy of the trainer: the same
+algorithm, field and random-end environment, but different random streams. Only the
+final runs were trained in Python. Most comparisons ranked a trained agent in ten
+random-end tournaments with all 48 strategies (seeds 1--10).
+
+\begin{table}[H]
+\centering
+\small
+\begin{tabular}{p{6.4cm}p{8.4cm}}
+\toprule
+Variant & Outcome \\
+\midrule
+Phase, trust, last two rounds (185 states); Python, 40{,}000 matches, $\alpha$ floor 0.01 &
+Head-to-head 2.842. Cooperated too often with Defector (0.77) and Random (2.18) \\
+Adding reciprocity (365 states), $\alpha$ floor 0.002, 300{,}000 matches, 3 runs &
+Head-to-head 2.854--2.889; 2, 3 and 0 tournament wins of 10 \\
+Trust over the last 10 or 20 moves only & Ranks 4--34, no wins: worse \\
+Strict reciprocity ($\kappa>0.5$), or stricter trust bins (0.95/0.7) & Ranks 2--21, no wins \\
+Two phases (1--10, 11+) or none & Head-to-head 2.64--2.86; without phases it lost to the
+Prober family \\
+Lower $\alpha$ floors (0.0002, 0.00005), 600{,}000 matches & Head-to-head 2.82--2.88:
+no gain \\
+$\alpha=n^{-0.8}$, no floor, 5 runs & One run 7 of 10 wins; the others none \\
+$\alpha=n^{-0.7}$, no floor, 6 runs & One run 9 of 10 wins (+0.029 ahead); one 1 of
+10; four none \\
+$\alpha=n^{-1}$, no floor & Ranks 8--26: too slow \\
+Initial exploration $\varepsilon_0=0.1$ & Ranks 2--25, no wins \\
+Reciprocity threshold 0.25, or three reciprocity levels & Best runs 2 and 6 of 10:
+no reliable gain \\
+Polyak averaging of $\Q$ over the last 30\% or 60\% of training & Low variance, but
+nearly every run settles at ranks 3--5, about 0.04 behind the leader \\
+Final: reciprocity design, $\alpha=n^{-0.7}$, \NumRuns{} Python runs, best kept &
+Rank 1 in the reference tournament; see Section~\ref{sec:evaluation} \\
+\bottomrule
+\end{tabular}
+\caption{Design experiments. ``Head-to-head'' is the mean points per turn over the 48
+opponents; ``wins'' count first places in ten tournaments.}
+\label{tab:design}
+\end{table}
+
+Two observations drove the choices.
+
+\paragraph{Small action gaps.} With $\gamma$ this close to one, a single move changes
+the per-turn value by little. Against Defector, cooperating instead of defecting
+costs one point now and nothing later, an advantage of $(1-\gamma)\cdot1=\OneMove{}$ on the
+$\Q$ scale. Estimation noise of the same size flips such decisions, and the flip
+repeats every time the state recurs. In the final table the median gap
+$|\Q(s,C)-\Q(s,D)|$ is \GapMedian{}, and \GapSmallShare{}\% of the frequently visited
+states have a gap below \OneMove{} (Table~\ref{tab:errors}). Decaying step sizes reduce
+the noise; a floor on $\alpha$ keeps it.
+
+\paragraph{State aliasing.} A frozen table cannot tell apart opponents that produce the
+same features. Before reciprocity was added, Random and the extortionate ZD-Extort-2
+shared states, and the two call for opposite replies. ZD-Extort-2 enforces
+$s_{\text{ZD}}-P=2\,(s_{\text{agent}}-P)$ on the long-run scores, so the agent scores more
+the more it lets ZD-Extort-2 score, and full cooperation is its best reply
+\cite{press2012}. Random ignores the agent, so against it defection earns 3 points per
+turn and cooperation 1.5. Reciprocity separates retaliators from the rest, but aliasing
+remains (Section~\ref{sec:errors}), and the final agent still cooperates with Random
+(Section~\ref{sec:lookup}).
+
+%=============================================================================
+\section{The lookup table}
+\label{sec:lookup}
+%=============================================================================
+
+\subsection{How it is created}
+
+The lookup table is read directly from the trained Q-table, with nothing fitted after
+training. For every state $s$ the agent met:
+\begin{enumerate}
+  \item the \emph{action} is the greedy move $\pi(s)$;
+  \item the \emph{gap} $\Q(s,C)-\Q(s,D)$ says how strongly the table prefers it;
+  \item the \emph{visits} $n(s,C)+n(s,D)$ say how much training stands behind it.
+\end{enumerate}
+Figures~\ref{fig:lookupR} and~\ref{fig:lookupU} arrange the table as two grids, one per
+reciprocity class. Rows are the last two rounds and columns are phase $\times$ trust.
+Blue cells cooperate and orange cells defect; deeper colour means a larger gap. Cells
+with fewer than 100 training visits are grey. The complete table, all \NumStates{}
+states with both Q-values, is Table~\ref{tab:lookup} in Appendix~\ref{app:lookup}, and
+\code{report/lookup\_table.csv} holds the same data.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.97\textwidth]{lookup_R.pdf}
+\caption{Lookup table for reciprocal opponents (R). Rows: last two rounds, oldest
+first, each as (agent, opponent). Columns: turn phase, then the opponent's
+cooperation so far.}
+\label{fig:lookupR}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=0.97\textwidth]{lookup_U.pdf}
+\caption{Lookup table for unresponsive opponents (U), laid out as in
+Figure~\ref{fig:lookupR}.}
+\label{fig:lookupU}
+\end{figure}
+
+\subsection{Reading the policy}
+
+Table~\ref{tab:keystates} picks out states that explain most of the agent's play.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\input{generated/keystates.tex}
+\caption{Key states. Q-values in points per turn; ``Visits'' are training visits.}
+\label{tab:keystates}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{It probes.} With high trust and a reciprocal opponent, two rounds of
+        mutual cooperation make the table defect in turns 1--10 and 11--40
+        (\code{1-10|high|R|CC CC} and \code{11-40|high|R|CC CC}), so the agent tests
+        early whether its opponent retaliates. Against Tit For Tat it defects on moves
+        3, 11, 21 and 31. Each retaliation pulls trust below 0.9, and the next probe waits
+        until trust has recovered; from move 41 on the agent cooperates for good. Against
+        Cooperator it defects on moves 3 and 5. Two unanswered defections make Cooperator
+        unresponsive (U), and the agent then cooperates until move 40.
+  \item \textbf{It exploits unresponsive cooperators.} Against a high-trust opponent of
+        class U the agent alternates C and D from move 41 on. It scores \BestHtoH{} points
+        per turn against each of Cooperator, Tit For 2 Tats, Hard Tit For 2 Tats, Go By
+        Majority and Revised Downing, its best results.
+  \item \textbf{It pays for probing.} The probe on move 3 starts Grudger's unending
+        punishment, and Grofman punishes recent defections. The agent scores
+        \GrudgerScore{} and \GrofmanScore{} points per turn against them.
+  \item \textbf{It cooperates with Random.} The agent cooperates on \RandomCoop{}\% of its
+        moves against Random and scores \RandomScore{}, where always defecting would earn
+        about 3. Most of these moves fall in four late, low-trust, unresponsive states
+        (\code{101+|low|U|} followed by \code{CC CC}, \code{CC CD}, \code{CD CC} or
+        \code{CD CD}) that no other opponent reaches in greedy play. There the table is
+        all but indifferent. A defection gains $(1-\gamma)\cdot1.5\approx0.005$ at once,
+        but the states that follow it carry lower values in the table, and the two
+        effects cancel. Greedy play hardly ever reaches those states, so their values
+        rest on training visits made while exploring or under earlier versions of the
+        policy. The first design scored 2.18 against Random (Table~\ref{tab:design}).
+\end{itemize}
+
+Several of these decisions rest on gaps far below one move's reward scale of
+\OneMove{}. The probes in \code{11-40|high|R|CC CC} and the alternation that starts in
+\code{41-100|high|U|CC CC} both have gaps under $10^{-4}$: this is the action-gap
+problem of Section~\ref{sec:design}.
+
+%=============================================================================
+\section{Error measurement and evaluation}
+\label{sec:evaluation}
+%=============================================================================
+
+\subsection{Measures}
+
+\begin{description}
+  \item[Training reward] points per turn in each training match, exploration included.
+  \item[Validation score] mean points per turn over the 48 opponents, 20 random-end
+        matches each on seeds \ValLo{}--\ValHi{}. Used only to choose among runs.
+  \item[Head-to-head score] the same on seeds 1--20. Averaged over opponents it is the
+        quantity the tournament ranks by.
+  \item[Tournament rank and gap] rank among \TourPlayers{} players by median score over
+        repetitions, as in the library, and the score gap to the best other strategy.
+  \item[Monte Carlo value error] for each state, the learned $\Q(s,\pi(s))$ against the
+        mean realised return $G_t=(1-\gamma)\sum_{k\ge0}\gamma^k r_{t+k}$ from that state
+        in greedy play (definition below).
+  \item[Bellman residual] the TD error
+        $\delta_t=(1-\gamma)r_t+\gamma\max_{a'}\Q(s_{t+1},a')-\Q(s_t,a_t)$ along greedy
+        play. For a table that is a fixed point of equation~\eqref{eq:update}, each
+        state's mean residual is zero.
+  \item[Overestimation] learned $\max\Q$ of the opening state against its realised
+        value.
+  \item[Action gap] $|\Q(s,C)-\Q(s,D)|$ against the one-move reward scale $1-\gamma$.
+\end{description}
+
+The value measures use long replays of the frozen agent: \ReplaySeeds{} matches of
+\ReplayTurns{} moves against every opponent. As in a random-end match, the opponents are
+told that the length is unknown, and the agent never sees it. Returns are
+taken only in the first \ReturnsWindow{} moves of a replay. From there at least 2{,}000
+moves follow, and the truncated tail carries at most $\gamma^{2000}=\TailWeight{}$ of
+the weight.
+
+\subsection{Training curve}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{training.pdf}
+\caption{Training reward of the chosen run (rolling mean) and the exploration rate.
+The curve averages points per turn match by match, short matches included, and contains
+exploratory moves, so it is not directly comparable with the frozen agent's score.}
+\label{fig:training}
+\end{figure}
+
+\subsection{Value error and Bellman residuals}
+\label{sec:errors}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/errors.tex}
+\caption{Error measures of the frozen table (points per turn).}
+\label{tab:errors}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{errors.pdf}
+\caption{Left: learned value against realised return for every state with at least 30
+returns; points on the diagonal are exact. Right: distribution of the states' mean
+Bellman residuals.}
+\label{fig:errors}
+\end{figure}
+
+The two error measures tell different stories. Bellman residuals are tiny: the mean
+$|\delta|$ per move is \TDAbs{} and the per-state means have an RMS of \TDStateRms{}. The
+table is close to a fixed point of its own update. Monte Carlo errors are not small:
+the visit-weighted RMSE is \MCRmse{} points per turn, with a bias of \MCBias{}.
+
+The difference is \emph{state aliasing}, and Table~\ref{tab:worst} shows where it comes
+from. A state's value is an average over every opponent that reaches it. In training,
+exploration and the uniform mix of opponents bring many different opponents into the
+same cell. In greedy play only a few reach it. Take mutual defection late in a match
+with low trust: in greedy play it is reached almost only by Defector, Grudger and
+Grofman, and the realised value is about 1. In training, opponents that do forgive also
+passed through this cell, and their recoveries lifted its value. The exploitation
+states are underestimated for the opposite reason: in training, opponents that punish
+exploitation passed through them too. A table can be locally consistent and still carry these biases, which is the
+basic limit of a tabular agent with a fixed set of features.
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/worststates.tex}
+\caption{The states with the largest visit-weighted value errors, and the opponents
+that reach them in greedy play (share of the state's returns).}
+\label{tab:worst}
+\end{table}
+
+\paragraph{Overestimation.} The learned value of the opening state is
+\QStart{} points per turn; the realised value, averaged over the opponents, is
+\MCStart{}. The difference of \Overest{} (\OverestPct{}\%) is the familiar upward bias
+of Q-learning: taking the maximum over noisy estimates favours the ones that happen to
+be too high \cite{thrun1993,vanhasselt2010}.
+
+\subsection{Head-to-head}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{payoffs.pdf}
+\caption{Points per turn of the agent (bars) and of each opponent against it (dots),
+20 random-end matches per opponent. Full numbers in Table~\ref{tab:h2h}
+(Appendix~\ref{app:h2h}).}
+\label{fig:payoffs}
+\end{figure}
+
+\subsection{Tournaments}
+\label{sec:tournaments}
+
+The reference tournament uses the library's own \code{axelrod.Tournament} with
+\TourPlayers{} players (the 48 strategies and the agent), random ends, \TourReps{}
+repetitions and seed \TourSeed{}. Players are ranked by their median score per turn
+over the repetitions, with self-play left out, as in the library.
+
+\begin{table}[H]
+\centering
+\input{generated/tournament.tex}
+\caption{Top of the reference tournament (seed \TourSeed{}).}
+\label{tab:tournament}
+\end{table}
+
+A single tournament is noisy, so the agent was also ranked over many seeds with the
+app's engine, which plays the same matches as the library (Section~\ref{sec:field}).
+The design comparisons used seeds 1--10, so seeds \FreshFirst{}--\FreshLast{} serve as an
+untouched test set (Figure~\ref{fig:fresh}). On them the agent ranks first in
+\FreshWins{} of \FreshSeeds{} and in the top three in \FreshTopThree{}, with median rank
+\FreshMedian{} and worst \FreshWorst{}. On seeds 1--\RobSeeds{} it ranks first in
+\RobWins{} and in the top three in \RobTopThree{}, with median \RobMedian{} and worst
+\RobWorst{}. The best other strategy is almost always Harrington or Borufsen, and the
+margins among the three are within tournament noise. Per-seed tables are in
+Appendix~\ref{app:tournaments}.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{robustness_fresh.pdf}
+\caption{Fresh tournament seeds \FreshFirst{}--\FreshLast{}: the agent's median score
+per turn, the best other strategy's, and the agent's rank.}
+\label{fig:fresh}
+\end{figure}
+
+%=============================================================================
+\section{Interpretability views}
+%=============================================================================
+
+Equation~\eqref{eq:discount} links the agent's objective to classical transforms.
+Let $R(z)=\sum_t r_t z^{-t}$ be the z-transform of the reward sequence. The per-turn
+value of a match is $(1-\gamma)R(1/\gamma)$: the z-transform evaluated on the real axis
+at $z=1/\gamma$. This is the quantity $\Q$ estimates. Treating the rewards as a step
+signal $r(t)=r_n$ on $[n,n+1)$ gives the continuous-time counterpart
+$s\,\mathcal{L}\{r\}(s)=(1-e^{-s})R(e^{s})$. At $s=-\ln\gamma$ it equals the same value,
+and $z=e^{s}$ maps the s-plane onto the z-plane.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{values.pdf}
+\caption{Value as a z-transform. $(1-\gamma)R(1/\gamma)$ of the agent's mean reward
+sequence against each opponent, as a function of the end chance $p=1-\gamma$; the
+vertical line is Axelrod's $p$. Averaged over opponents at that $p$ it is
+\MeanValueZ{}.}
+\label{fig:values}
+\end{figure}
+
+Summarising each matchup as a Markov chain $M$ over the joint moves CC, CD, DC, DD gives
+its expected payoff sequence a rational z-transform, $Y(z)=z\,r^\top(zI-M^\top)^{-1}\pi_0$.
+The poles of $Y$ are the eigenvalues of $M$. A pole at $z=1$ is the long-run average, a
+pole near $-1$ a C/D echo, and complex poles longer cycles
+(Figure~\ref{fig:poles}). Figure~\ref{fig:splane} maps the same poles to the s-plane.
+Figure~\ref{fig:spectrum} shows the periodogram of the agent's cooperation sequence
+against every opponent. The agent's alternation against exploitable opponents appears
+at $\omega=\pi$.
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{poles.pdf}
+\caption{Poles ($\times$) and zeros ($\circ$) of every matchup's fitted Markov model, with
+the unit circle, from the agent's best opponent to its worst.}
+\label{fig:poles}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{splane.pdf}
+\caption{Left: matchup poles mapped by $s=\ln z$. Right: per-turn value under exponential
+stopping at rate $s$; the vertical line is $s=-\ln\gamma$.}
+\label{fig:splane}
+\end{figure}
+
+\begin{figure}[p]
+\centering
+\includegraphics[width=\textwidth]{spectrum.pdf}
+\caption{Spectrum of the agent's cooperation sequence against every opponent (first 512
+moves, log power), and agent and opponent spectra against Cooperator and Joss.}
+\label{fig:spectrum}
+\end{figure}
+
+%=============================================================================
+\section{A PPO agent on the same states}
+\label{sec:ppo}
+%=============================================================================
+
+The Q-learning agent plays one fixed move per state. Where several opponents share a
+state, the best fixed move for one can be the worst for another, and in a partially
+observed problem like this one the best policy that depends only on the current state can
+be stochastic \cite{singh1994}. Policy-gradient methods learn a stochastic policy
+directly. This section trains one with proximal policy optimisation (PPO)
+\cite{schulman2017} on exactly the state of Section~\ref{sec:state}, with the same field,
+discount and training budget, and compares the two agents.
+
+\subsection{Policy, critic and objective}
+
+The policy keeps one logit per state,
+\begin{equation}
+  \pi_\theta(C\mid s)=\sigma(\theta_s)=\frac{1}{1+e^{-\theta_s}},\qquad \theta_s=\PpoThetaInit{}\text{ at the start,}
+\end{equation}
+so every state begins as a coin flip, and a critic keeps a value $V(s)$ in points per turn,
+initially \PpoVInit{}. Training alternates two steps. First, the current policy plays
+\PpoBatch{} random-end matches against opponents drawn uniformly from the field. Second,
+every move gets an advantage estimate by generalised advantage estimation (GAE)
+\cite{schulman2016}:
+\begin{equation}
+  \delta_t=(1-\gamma)\,r_t+\gamma V(s_{t+1})-V(s_t),\qquad
+  A_t=\delta_t+\gamma\lambda\,A_{t+1},\qquad \lambda=\PpoLambda{}.
+\end{equation}
+The reward weighting is that of the Q-learning agent, and the last move of a match again
+bootstraps from the value of the next state, since the random end is already priced into
+$\gamma$. The advantages are normalised over the batch,
+$\hat A_t=(A_t-\bar A)/\operatorname{sd}(A)$, and the logits take \PpoEpochs{} epochs of
+\PpoMinibatches{} minibatch steps on PPO's clipped objective
+\begin{equation}
+  L(\theta)=\frac1M\sum_t\min\!\big(\rho_t\hat A_t,\ \operatorname{clip}(\rho_t,1-\epsilon,1+\epsilon)\,\hat A_t\big)
+  +\frac{c}{M}\sum_t H\big(\pi_\theta(\cdot\mid s_t)\big),\qquad
+  \rho_t=\frac{\pi_\theta(a_t\mid s_t)}{\pi_{\text{old}}(a_t\mid s_t)},
+\end{equation}
+with $\epsilon=\PpoClip{}$, where $\pi_{\text{old}}$ is the policy that played the batch and $H$
+the entropy of a move. For a logit the gradients are simple:
+$\partial\log\pi(C\mid s)/\partial\theta_s=1-p$, $\partial\log\pi(D\mid s)/\partial\theta_s=-p$ and
+$\partial H/\partial\theta_s=-\theta_s\,p(1-p)$, with $p=\sigma(\theta_s)$. The clipped term
+contributes nothing once $\rho_t$ has moved past $1\pm\epsilon$ in the direction its
+advantage favours, which keeps each update close to the policy that collected the data.
+
+\paragraph{Per-state averaging.} Standard PPO divides the summed gradient by the minibatch
+size $M$. In a table that makes a state's step proportional to how often it is visited: a
+state seen in 0.1\% of the moves learns a thousand times more slowly than one seen in every
+move, and stays near a coin flip. Here each state's summed gradient is divided by
+$\max(n_s,\PpoStateFloor{})$ instead, where $n_s$ counts its samples in the minibatch. A state
+then learns at the same rate per sample however rare it is, and a state with only a few
+samples takes a proportionally smaller step.
+
+\paragraph{Critic.} After the policy steps, each state's value moves toward the batch mean
+$\bar G_s$ of its $\lambda$-returns $G_t=A_t+V(s_t)$:
+\begin{equation}
+  V(s)\leftarrow V(s)+\big(1-(1-\beta)^{n_s}\big)\big(\bar G_s-V(s)\big),\qquad\beta=\PpoCriticStep{},
+\end{equation}
+which is what $n_s$ steps of size $\beta$ toward a fixed target would do. The step size of
+the logits, $\eta=\PpoLr{}$, and the entropy weight $c$, from \PpoEntropyStart{} to
+\PpoEntropyEnd{}, fall linearly over the \PpoUpdates{} updates of a run.
+Algorithm~\ref{alg:ppo} gives the loop and Table~\ref{tab:ppo-hyper} every setting.
+
+\begin{algorithm}[H]
+\caption{Training one PPO run}
+\label{alg:ppo}
+\begin{algorithmic}[1]
+\State $\theta_s\gets\PpoThetaInit$ and $V(s)\gets\PpoVInit$ for every state
+\For{update $u=0,\dots,U-1$}
+  \State play $B$ random-end matches with $\pi_\theta$; keep $s_t$, $a_t$, $r_t$ and $\pi_\theta(a_t\mid s_t)$
+  \State compute $\delta_t$, $A_t$ and $G_t=A_t+V(s_t)$ for every move; normalise the $A_t$
+  \For{$K$ epochs, each over the moves split into minibatches}
+    \State $g_t\gets$ gradient of the clipped term and the entropy bonus for move $t$
+    \State $\theta_s\gets\theta_s+\eta\sum_{t:\,s_t=s} g_t\,/\max(n_s,n_0)$ for every state $s$
+  \EndFor
+  \State $V(s)\gets V(s)+\big(1-(1-\beta)^{n_s}\big)\big(\bar G_s-V(s)\big)$ for every state in the batch
+\EndFor
+\State \Return the frozen table $P(C\mid s)=\sigma(\theta_s)$
+\end{algorithmic}
+\end{algorithm}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_hyper.tex}
+\caption{Settings of every PPO run.}
+\label{tab:ppo-hyper}
+\end{table}
+
+The frozen agent draws each move from its own random generator, which the match seeds,
+so it is classified as stochastic and a seed fixes its moves. The app's copy draws the same
+numbers and plays the same moves (Section~\ref{sec:ppo-eval}).
+
+\subsection{How the settings were chosen}
+\label{sec:ppo-pilot}
+
+Before the final runs, \PpoPilots{} settings were each trained twice for
+\PpoPilotEpisodes{} matches, a third of the final budget, and scored on the validation
+matches (Table~\ref{tab:ppo-pilot}). The final settings are the best of them: per-state
+averaging with a step of 0.3. Standard minibatch averaging came second with a step of 64
+and did worse with 16. Its steps are not comparable with the per-state ones, since it
+divides by every move in the minibatch rather than by a state's own samples. A larger or
+smaller per-state step, a head start towards cooperation (initial logit 2, P(C) $=0.88$),
+shorter advantages ($\lambda=0.8$), no entropy bonus and larger batches all scored lower.
+Every pilot run scored at least \PpoPilotWorst{}, above the best Q-learning run
+(\ValScore{}). With two runs per setting, and runs of one setting spreading from
+\PpoValMin{} to \PpoValMax{} (Section~\ref{sec:ppo-runs}), only the larger differences in
+the table are reliable.
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_pilot.tex}
+\caption{Pilot runs of \PpoPilotEpisodes{} matches, two per setting, scored on the
+validation matches. Settings not named are those of Table~\ref{tab:ppo-hyper}.}
+\label{tab:ppo-pilot}
+\end{table}
+
+\subsection{Training and selection}
+\label{sec:ppo-runs}
+
+The \PpoRuns{} final runs were trained in parallel and took about \PpoTrainMinutes{}
+minutes each. Figure~\ref{fig:ppo-training} shows the kept run. Almost all of its learning
+happens in the first 50{,}000 matches. The policy's entropy falls from $\ln2\approx0.69$
+nats per move, a coin flip in every state, to \PpoEntropyFinal{} at the end.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ppo_training.pdf}
+\caption{Training of the kept PPO run: reward per turn (rolling mean over matches; the moves
+are sampled from the policy) and the policy's mean entropy per move.}
+\label{fig:ppo-training}
+\end{figure}
+
+The validation scores range from \PpoValMin{} to \PpoValMax{} (mean \PpoValMean{},
+standard deviation \PpoValSd{}; Figure~\ref{fig:ppo-runs}), against \ValMin{} to \ValMax{}
+for Q-learning, so the worst PPO run beats the best Q-learning run. Seed \PpoChosenSeed{}
+was kept with \PpoValScore{}; Table~\ref{tab:ppo-runs} in Appendix~\ref{app:ppo} lists
+every run.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ppo_runs.pdf}
+\caption{Validation scores of the \PpoRuns{} PPO runs. They fall into two groups.}
+\label{fig:ppo-runs}
+\end{figure}
+
+\paragraph{Two groups of runs.} The scores are not spread evenly. \PpoUpperRuns{} runs
+reach \PpoUpperLo{}--\PpoUpperHi{}, the other \PpoLowerRuns{} only
+\PpoLowerLo{}--\PpoLowerHi{}, and no run falls in between. Scoring every run again on the
+validation matches, opponent by opponent, shows where the gap of \PpoGroupGap{} points per
+turn between the group means comes from (Table~\ref{tab:ppo-groups}). \PpoGroupBig{}
+opponents account for \PpoGroupBigShare{}\% of it, and all of them tolerate occasional
+defections. Against them the upper runs cooperate on \PpoGroupUpperCoop{}\% of their moves
+and the lower runs on \PpoGroupLowerCoop{}\%.
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_groups.tex}
+\caption{Validation points per turn of the two groups of runs against the opponents where
+the groups differ by at least 0.05, and the runs' cooperation rates against them.}
+\label{tab:ppo-groups}
+\end{table}
+
+The difference comes from one habit (Table~\ref{tab:ppo-cycle}). In the \emph{split state}
+\code{\PpoSplitState{}}, where the agent's defection two rounds earlier went unanswered,
+every upper run defects (P(C) at most \PpoSplitUpperMax{}) and every lower run cooperates
+(P(C) at least \PpoSplitLowerMin{}). Together with C in the state that follows,
+\code{CC DC}, this makes the upper runs alternate D and C from move 41 against opponents
+that let it pass. They enter the cycle from the \emph{entry state} \code{\PpoEntryState{}},
+where their P(C) is \PpoEntryUpperLo{}--\PpoEntryUpperHi{}. The lower runs hardly ever
+defect in the entry state: their logits there had grown to
+\PpoEntryLogitLo{}--\PpoEntryLogitHi{}, a probability of cooperating above
+\PpoEntryLowerPMin{}. So they rarely reach the split state, with \PpoSplitVisitsLower{}
+training visits on average against \PpoSplitVisitsUpper{} for the upper runs. A
+policy-gradient method learns only from the moves it samples, and once a probability is
+this close to one, the other move is hardly ever tried. After move 100 both groups
+alternate in the same way.
+
+\begin{table}[H]
+\centering
+\footnotesize
+\input{generated/ppo_cycle.tex}
+\caption{P(C) of the upper and lower runs, as mean (range over runs), in the states of the
+alternation against high-trust unresponsive opponents, and their mean training visits.}
+\label{tab:ppo-cycle}
+\end{table}
+
+A transplant test confirms that these two states carry most of the difference
+(Table~\ref{tab:ppo-transplant}). Giving the three best lower runs the upper group's mean
+P(C) in the split state alone changes their validation scores by at most
+\PpoTransplantSplit{}, because they rarely get there. Giving it to them in both states
+closes \PpoTransplantLo{}--\PpoTransplantHi{}\% of their gap to the upper group's mean; the
+rest lies in other states where the groups differ. So the PPO runs differ less in how well
+they learned than in which of two policies they settled on, and the validation score tells
+the two apart.
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_transplant.tex}
+\caption{The three best lower runs, scored again on the validation matches after copying
+the upper group's mean P(C) into the split state, then into both the split and the entry
+state. ``Gap closed'' is the share of the distance to the upper group's mean score.}
+\label{tab:ppo-transplant}
+\end{table}
+
+\subsection{Reading the probability table}
+\label{sec:ppo-table}
+
+Figures~\ref{fig:ppo-lookupR} and~\ref{fig:ppo-lookupU} show the kept run's probability of
+cooperating in every state, laid out like the Q-table in Section~\ref{sec:lookup}.
+Table~\ref{tab:ppo-keystates} repeats the key states of Table~\ref{tab:keystates}, and
+Appendix~\ref{app:ppo} gives the complete table.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.97\textwidth]{ppo_lookup_R.pdf}
+\caption{The PPO agent's P(C), in percent, against reciprocal (R) opponents. Blue cells
+lean to C and orange cells to D; the deeper the colour, the further from a coin flip. Grey
+cells were visited fewer than 100 times in training.}
+\label{fig:ppo-lookupR}
+\end{figure}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=0.97\textwidth]{ppo_lookup_U.pdf}
+\caption{The same against unresponsive (U) opponents.}
+\label{fig:ppo-lookupU}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\input{generated/ppo_keystates.tex}
+\caption{The key states of Table~\ref{tab:keystates} in the PPO table: the probability of
+cooperating, the critic's value $V$ (points per turn), the Q-table's move and the training
+visits.}
+\label{tab:ppo-keystates}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{It probes later.} Against a cooperating opponent the PPO agent cooperates
+        through move 10 (P(C) $=1.000$ in \code{1-10|high|R|CC CC}), where the Q-table
+        probes on move 3. From move 11 the state \code{11-40|high|R|CC CC} has P(C)
+        $=0.549$, so in mutual cooperation it defects with probability about 0.45 per move
+        until it does. If that defection goes unanswered, it defects once more two moves
+        later (\code{11-40|high|R|DC CC}, P(C) $=0.001$). One unanswered defection leaves
+        $\kappa$ at exactly 0.5, so the opponent still counts as reciprocal; the second
+        makes it unresponsive. Against Cooperator the agent therefore defects twice early
+        in turns 11--40 and then cooperates until move 40.
+  \item \textbf{It times its defections at random.} The most visited mixing states
+        (Table~\ref{tab:ppo-mixed}) are mutual-cooperation states:
+        \code{101+|high|U|CC CC}, \code{41-100|high|U|CC CC} and \code{11-40|high|R|CC CC}.
+        Within a phase such a state repeats move after move, so a deterministic table must
+        defect on its first visit or never. A probability per move spreads the defection
+        over the following moves instead, $1/(1-P(C))$ moves later on average. This is
+        what sampling adds in these states.
+  \item \textbf{It exploits unresponsive cooperators from move 41.} From
+        \code{41-100|high|U|CC CC} it enters the alternation of Section~\ref{sec:ppo-runs}:
+        D in \code{41-100|high|U|DC CC}, C in \code{41-100|high|U|CC DC}, for as long as the
+        opponent lets it pass. It scores \PpoBestHtoH{} points per turn against each of
+        Cooperator, Tit For 2 Tats, Hard Tit For 2 Tats, Go By Majority and Revised Downing.
+        That is a little below the Q-table's \BestHtoH{}, since the Q-table defects at
+        once in the entry state.
+  \item \textbf{It forgives quickly.} It cooperates after it has retaliated and the opponent
+        has returned to C (\code{101+|mid|R|CD DC}), and when the opponent answers its own
+        defection (\code{101+|mid|R|DC CD}). In late mutual defection it keeps defecting
+        against an unresponsive opponent (P(C) $=0.002$), but tries to restart cooperation
+        with a reciprocal one about half the time (0.554).
+  \item \textbf{It defects against Random.} It cooperates on \PpoRandomCoop{}\% of its moves
+        against Random and scores \PpoRandomScore{}, where the Q-table cooperates on
+        \RandomCoop{}\% and scores \RandomScore{}.
+  \item \textbf{Low-trust states before move 100 are unsettled.} Against Defector it
+        cooperates on \PpoDefectorCoop{}\% of its moves and scores \PpoDefectorScore{}
+        points per turn, where always defecting earns 1. In turns 41--100 it cycles through
+        four states that follow two defections by the opponent, and cooperates in two of
+        them (Table~\ref{tab:ppo-lowtrust}). Most visitors of these states are Defector and
+        Grudger, against which cooperating never pays. The states have not converged:
+        their P(C) differs widely between runs, and every run scores between
+        \PpoDefectorRunsLo{} and \PpoDefectorRunsHi{} against Defector on the validation
+        matches. After move 100 the agent defects throughout, since mutual defection
+        (\code{101+|low|U|DD DD}) holds.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_mixed.tex}
+\caption{The most visited of the \PpoMixedStates{} states where the PPO agent mixes (P(C)
+between 0.05 and 0.95, at least 1{,}000 training visits). Together the mixing states hold
+\PpoMixedShare{}\% of all training moves.}
+\label{tab:ppo-mixed}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_lowtrust.tex}
+\caption{The four states the kept run cycles through against Defector in turns 41--100:
+its P(C), the lowest and highest P(C) over all \PpoRuns{} runs, and the kept run's training
+visits.}
+\label{tab:ppo-lowtrust}
+\end{table}
+
+\subsection{Evaluation and comparison}
+\label{sec:ppo-eval}
+
+The PPO agent was evaluated exactly like the Q-learning agent
+(Section~\ref{sec:evaluation}). In its reference tournament the app's engine replays all
+\PpoParity{} interactions move for move and gives the same ranking. Because the agent is
+stochastic, this also checks that the app seeds the agent's generator as the library does.
+Table~\ref{tab:comparison} sets the two agents side by side.
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/comparison.tex}
+\caption{The two agents on the same measures. Each tournament has 49 players: the 48
+strategies and one of the agents.}
+\label{tab:comparison}
+\end{table}
+
+The PPO agent takes rank \PpoTourRank{} in the reference tournament with \PpoTourScore{}
+points per turn, ahead of \PpoTourBest{} with \PpoTourBestScore{}
+(Table~\ref{tab:ppo-tournament}). Over many seeds the difference between the agents is
+clearer. PPO ranks first in \PpoRobWins{} of the \RobSeeds{} tournaments on seeds
+1--\RobSeeds{} and in \PpoFreshWins{} of the \FreshSeeds{} on the fresh seeds
+\FreshFirst{}--\FreshLast{}, where the Q-learning agent wins \RobWins{} and \FreshWins{}
+(Figure~\ref{fig:ranks}). Its margin over the best other strategy is at least
+\PpoGapMin{} points per turn, with a median of \PpoGapMedian{}. For the PPO agent both seed
+sets are untouched, since its settings and its run were chosen on the validation matches
+alone. Per-seed tables are in Appendix~\ref{app:ppo}.
+
+\begin{table}[H]
+\centering
+\input{generated/ppo_tournament.tex}
+\caption{Top of the PPO agent's reference tournament (seed \TourSeed{}).}
+\label{tab:ppo-tournament}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ranks_fresh.pdf}
+\caption{Both agents' ranks on the fresh tournament seeds \FreshFirst{}--\FreshLast{},
+each in its own 49-player tournament.}
+\label{fig:ranks}
+\end{figure}
+
+Head-to-head, the PPO agent averages \PpoHtoHMean{} points per turn against the Q-table's
+\HtoHMean{}. It does better against \PpoBetterCount{} opponents and worse against
+\PpoWorseCount{} (Figure~\ref{fig:ppo-diff}; every opponent is in
+Table~\ref{tab:ppo-h2h}). Table~\ref{tab:ppo-phases} shows in which part of the match the
+largest differences arise.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ppo_diff.pdf}
+\caption{The PPO agent's head-to-head score minus the Q-learning agent's, against every
+opponent (20 random-end matches each, seeds 1--20).}
+\label{fig:ppo-diff}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_phases.tex}
+\caption{PPO minus Q-learning in points per move, by phase of the match (pooled over the 20
+head-to-head matches), for the five largest gains and the five largest losses. The last
+column is the head-to-head difference of Table~\ref{tab:ppo-h2h}.}
+\label{tab:ppo-phases}
+\end{table}
+
+\begin{itemize}
+  \item \textbf{Gains.} Against Random the PPO agent defects, and the gain grows through
+        the match. Against Grofman, Harrington and Richard Hufford most of the gain comes
+        late. By then the Q-table's matches with Grofman have mostly collapsed into mutual
+        defection, and Harrington and Richard Hufford defect against it every few moves,
+        while PPO's matches with all three stay cooperative. Against Calculator the gain
+        lies in turns 11--100.
+  \item \textbf{Losses.} The largest is against Defector and lies before move 100, in the
+        unsettled low-trust states above. Against Win-Stay Lose-Shift each agent loses in
+        the phase where it probes, the Q-table in turns 1--10 and PPO in turns 11--40. The
+        losses per move are similar, but PPO's phase is three times as long. Against
+        Grudger the Q-table's probe on move 3 costs it turns 1--10, but after its own probe
+        PPO keeps cooperating on about half of its moves until move 100.
+\end{itemize}
+
+\paragraph{The two agents against each other.} In 20 random-end matches the Q-learning agent
+scores \AgentsQScore{} points per turn against the PPO agent, and PPO only
+\AgentsPpoScore{}. The Q-table starts alternating at move 41, and PPO keeps cooperating: in
+the middle-trust states where it then spends most of its moves, such as
+\code{41-100|mid|U|CC CD} and \code{101+|mid|U|CD CC}, its P(C) is above 0.99. Most of its
+defections come only after the Q agent's cooperation rate has fallen below 60\%, the
+threshold of low trust. The alternation that PPO uses on forgiving opponents works on PPO
+too. The two agents never meet in the tournaments above, each of which contains one agent.
+
+\subsection{Critic error measures}
+\label{sec:ppo-errors}
+
+The critic is measured like the Q-table (Section~\ref{sec:errors}), on long replays of the
+frozen PPO agent. The value is $V(s)$, and the TD error is
+$\delta_t=(1-\gamma)r_t+\gamma V(s_{t+1})-V(s_t)$ along the policy's own sampled play, with no
+maximum (Table~\ref{tab:ppo-errors}, Figure~\ref{fig:ppo-errors}).
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_errors.tex}
+\caption{Error measures of the PPO critic (points per turn), and the policy's entropy and
+mixing states.}
+\label{tab:ppo-errors}
+\end{table}
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{ppo_errors.pdf}
+\caption{Left: the critic's $V(s)$ against the realised return for every state with at least
+30 returns. Right: distribution of the states' mean one-step TD residuals under the policy's
+own play.}
+\label{fig:ppo-errors}
+\end{figure}
+
+On average the critic is unbiased. The visit-weighted bias is \PpoMCBias{} points per turn,
+against \MCBias{} for the Q-table. The opening state's value, \PpoVStart{}, matches its
+realised value of \PpoMCStart{}, where the Q-table overstates it by \Overest{}. Without a
+maximum there is no overestimation. State by state, though, the errors are not small:
+the visit-weighted RMSE is \PpoMCRmse{}, half the Q-table's \MCRmse{}.
+
+These errors are not noise left by training. Solving the critic's own update on the same
+replays, so that every state's value equals the mean $\lambda$-return from it, gives values
+within RMSE \PpoSolvedRmse{} of the learned ones. The critic sits close to the fixed point
+of its update, and that fixed point is not the realised return. With $\lambda<1$ every
+return is completed from the critic's value of a later state, and that value is an average
+over all the matches passing through it. In \code{\PpoWorstState{}}, the state with the
+largest error, the learned value is \PpoWorstV{}, the fixed point \PpoWorstSolved{} and the
+realised return \PpoWorstMC{}. The state belongs to the alternation, whose states are
+shared by opponents that have just met the agent's first defection, some of which will
+retaliate, and by opponents that have already let many pass. Completing returns from values shared by
+both understates the future of the second group. This is the aliasing of
+Section~\ref{sec:errors}, acting through bootstrapping. With $\lambda=1$ the fixed point is
+the realised return itself, at the price of noisier advantages \cite{schulman2016}. For the
+same reason the one-step residuals do not average to zero state by state (RMS
+\PpoTDStateRms{}, against \TDStateRms{} for the Q-table): the critic solves the
+$\lambda$-return equations, not the one-step ones, and with aliased states the two differ.
+
+%=============================================================================
+\section{Limitations}
+%=============================================================================
+
+\begin{itemize}
+  \item \textbf{Aliasing and rarely visited states.} Features cannot identify every
+        opponent, so values are biased where different opponents share a state
+        (Section~\ref{sec:errors}). States that greedy play seldom reaches keep whatever
+        values training left them. The clearest cost is against Random, with which the
+        agent cooperates (Section~\ref{sec:lookup}).
+  \item \textbf{Instability and selection.} Runs differ widely, and the agent is the best
+        of \NumRuns{}. Choosing the best of many runs inflates the chosen run's
+        validation score, which is why the fresh-seed results matter most.
+  \item \textbf{Overlapping seeds.} Design comparisons used tournament seeds 1--10, which
+        overlap the 1--\RobSeeds{} range. Seeds \FreshFirst{}--\FreshLast{} were used
+        for nothing else.
+  \item \textbf{Two implementations.} Design search used a JavaScript copy of the
+        trainer, and multi-seed evaluation uses the app's engine. Parity tests show the
+        engine plays identical matches. The final agent was trained in Python, and the
+        PPO agent was designed and trained there too.
+  \item \textbf{Probing.} Probing pays on average in this field but loses heavily
+        against grudge-holders. A different field could make it a mistake.
+  \item \textbf{No end game.} With a random end there is none to learn. A fixed-length
+        variant with ``moves left'' in the state would learn end-game defection, an edge
+        the original entrants did not use.
+  \item \textbf{What PPO stops sampling, it stops learning.} The lower group of PPO runs
+        never found the alternation because their probabilities had saturated, and the
+        low-trust states before move 100 are still unsettled after \PpoEpisodes{} matches
+        (Section~\ref{sec:ppo-table}). A larger entropy bonus or longer training might
+        help; neither was tried.
+  \item \textbf{Per-state averaging is not standard PPO.} It was adopted on the evidence of
+        two pilot runs per setting, and it relies on every state having its own parameter.
+  \item \textbf{Sampling has costs.} The PPO agent tolerates alternation from an opponent
+        whose cooperation rate stays above 60\%, and the Q-learning agent beats it
+        head-to-head. Each agent was ranked in a field without the other.
+\end{itemize}
+
+%=============================================================================
+\section{Reproducibility}
+%=============================================================================
+
+Python 3.14 with \code{axelrod} \AxelrodVersion{} (from \code{requirements.txt}); Node.js
+for the parity checks and multi-seed tournaments. From the project root:
+
+\begin{verbatim}
+python -m venv .venv
+.venv\Scripts\python -m pip install -r requirements.txt
+.venv\Scripts\python -m rl.train --seeds 1-32 --jobs 16
+.venv\Scripts\python -m rl.evaluate --tournament --seed 1
+node tests/check_agent_parity.js
+node tests/agent_tournaments.js 30
+node tests/agent_tournaments.js 30 101
+.venv\Scripts\python -m rl.ppo --seeds 1-32 --jobs 32
+.venv\Scripts\python -m rl.evaluate --agent ppo --tournament --seed 1
+node tests/check_agent_parity.js rl/out/ppo/evaluation.json
+node tests/agent_tournaments.js 30 1 ppoagent
+node tests/agent_tournaments.js 30 101 ppoagent
+.venv\Scripts\python -m rl.report
+.venv\Scripts\python -m rl.paper
+cd report/tex && latexmk -pdf agent_report.tex
+\end{verbatim}
+
+A PPO run saves a checkpoint every few minutes; running the same command again skips
+finished runs and resumes the others with the same random numbers. To save time, PPO
+training replaces the library's \code{compute\_final\_score}, which Tranquilizer calls on
+every move, with an equivalent that counts outcomes instead of scoring each move. It
+returns the same totals, and 50 test matches of Tranquilizer were identical move for move.
+
+\begin{center}
+\small
+\begin{tabular}{ll}
+\toprule
+File & Contents \\
+\midrule
+\code{rl/agent.py} & state features, both frozen players, policy export \\
+\code{rl/train.py} & Q-learning, parallel runs, selection \\
+\code{rl/ppo.py} & PPO, parallel runs with checkpoints, selection \\
+\code{rl/evaluate.py} & head-to-head and the reference tournament, for either agent \\
+\code{rl/transforms.py} & z-transform, Markov poles, Laplace view, spectra \\
+\code{rl/paper.py} & numbers, tables and figures for this report \\
+\code{rl/out/policy.json} & the chosen Q-table, visits, settings, all runs' scores \\
+\code{rl/out/runs/} & every Q-learning run's table, training log and validation score \\
+\code{rl/out/ppo/} & the same for PPO, plus the pilots \\
+\code{js/agent\_policy.js}, \code{js/ppo\_policy.js} & the two tables for the app \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\begin{thebibliography}{99}
+\bibitem{axelrod1980b} R.~Axelrod. More effective choice in the Prisoner's Dilemma.
+\emph{Journal of Conflict Resolution}, 24(3):379--403, 1980.
+\bibitem{beaufils1997} B.~Beaufils, J.-P.~Delahaye and P.~Mathieu. Our meeting with
+gradual, a good strategy for the iterated Prisoner's Dilemma. \emph{Artificial Life V},
+1997.
+\bibitem{stewart2012} A.~J.~Stewart and J.~B.~Plotkin. Extortion and cooperation in the
+Prisoner's Dilemma. \emph{PNAS}, 109(26):10134--10135, 2012.
+\bibitem{press2012} W.~H.~Press and F.~J.~Dyson. Iterated Prisoner's Dilemma contains
+strategies that dominate any evolutionary opponent. \emph{PNAS}, 109(26):10409--10413,
+2012.
+\bibitem{watkins1992} C.~J.~C.~H.~Watkins and P.~Dayan. Q-learning. \emph{Machine
+Learning}, 8:279--292, 1992.
+\bibitem{thrun1993} S.~Thrun and A.~Schwartz. Issues in using function approximation for
+reinforcement learning. \emph{Connectionist Models Summer School}, 1993.
+\bibitem{vanhasselt2010} H.~van Hasselt. Double Q-learning. \emph{Advances in Neural
+Information Processing Systems}, 23, 2010.
+\bibitem{schulman2017} J.~Schulman, F.~Wolski, P.~Dhariwal, A.~Radford and O.~Klimov.
+Proximal policy optimization algorithms. \emph{arXiv:1707.06347}, 2017.
+\bibitem{schulman2016} J.~Schulman, P.~Moritz, S.~Levine, M.~Jordan and P.~Abbeel.
+High-dimensional continuous control using generalized advantage estimation.
+\emph{International Conference on Learning Representations}, 2016.
+\bibitem{singh1994} S.~P.~Singh, T.~Jaakkola and M.~I.~Jordan. Learning without
+state-estimation in partially observable Markovian decision processes. \emph{Proceedings of
+the 11th International Conference on Machine Learning}, 284--292, 1994.
+\end{thebibliography}
+
+\appendix
+
+\section{Training runs}
+\label{app:runs}
+\begin{table}[H]
+\centering
+\small
+\input{generated/runs.tex}
+\caption{Validation score and training time of every run, best first.}
+\label{tab:runs}
+\end{table}
+
+\section{The field}
+\label{app:field}
+{\footnotesize\setlength{\tabcolsep}{4pt}
+\input{generated/field.tex}}
+
+\section{The complete lookup table}
+\label{app:lookup}
+States are sorted by phase, then trust (high, mid, low), reciprocity and last two
+rounds. Gap is $\Q(C)-\Q(D)$; the agent plays C when it is zero or positive.
+{\footnotesize
+\input{generated/lookup.tex}}
+
+\section{Head-to-head results}
+\label{app:h2h}
+{\small
+\input{generated/h2h.tex}}
+
+\section{Tournaments over many seeds}
+\label{app:tournaments}
+{\small
+\input{generated/robustness_fresh.tex}
+\input{generated/robustness.tex}}
+
+\section{The PPO agent in full}
+\label{app:ppo}
+
+\begin{table}[H]
+\centering
+\small
+\input{generated/ppo_runs.tex}
+\caption{Validation score and training time of every PPO run, best first.}
+\label{tab:ppo-runs}
+\end{table}
+
+The complete probability table follows, sorted as in Appendix~\ref{app:lookup}, then the
+head-to-head results of both agents and the PPO agent's tournaments over many seeds.
+{\footnotesize
+\input{generated/ppo_lookup.tex}}
+
+{\small
+\input{generated/ppo_h2h.tex}}
+
+{\small
+\input{generated/ppo_robustness_fresh.tex}
+\input{generated/ppo_robustness.tex}}
+
+\end{document}

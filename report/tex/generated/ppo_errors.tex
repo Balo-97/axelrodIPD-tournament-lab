@@ -1,0 +1,17 @@
+\begin{tabular}{lr}
+\toprule
+Measure & Value \\
+\midrule
+States compared (at least 30 returns each) & 111 \\
+Value error RMSE, visit-weighted (points / turn) & 0.2548 \\
+Value error bias, mean of $V - G$ & $-0.0013$ \\
+Opening state: learned $V$ & 3.006 \\
+Opening state: realised value & 3.007 \\
+Mean $|\delta|$ per move & 0.0074 \\
+RMS of per-state mean $\delta$, visit-weighted & 0.01015 \\
+$V$ against the fixed point of its own update ($\lambda = 0.95$), RMSE & 0.057 \\
+Mean policy entropy per move, last 1\% of training (nats) & 0.056 \\
+Mixing states (P(C) in [0.05, 0.95], at least 1{,}000 visits) & 102 \\
+Their share of training moves & 8.7\% \\
+\bottomrule
+\end{tabular}

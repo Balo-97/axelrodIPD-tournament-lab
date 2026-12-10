@@ -1,0 +1,878 @@
+{
+ "seeds": 30,
+ "wins": 8,
+ "medianRank": 2,
+ "worstRank": 9,
+ "rows": [
+  {
+   "seed": 101,
+   "rank": 1,
+   "agent": 2.9010950129654787,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.882492478136479,
+   "top": [
+    [
+     "rlagent",
+     2.9010950129654787
+    ],
+    [
+     "harrington",
+     2.882492478136479
+    ],
+    [
+     "borufsen",
+     2.86924289909449
+    ],
+    [
+     "tranquilizer",
+     2.868046519695913
+    ],
+    [
+     "originalgradual",
+     2.8646097685926772
+    ]
+   ]
+  },
+  {
+   "seed": 102,
+   "rank": 2,
+   "agent": 2.895818426873499,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.9433496450871366,
+   "top": [
+    [
+     "harrington",
+     2.9433496450871366
+    ],
+    [
+     "rlagent",
+     2.895818426873499
+    ],
+    [
+     "borufsen",
+     2.89135036717032
+    ],
+    [
+     "zdgtft2",
+     2.884060970680453
+    ],
+    [
+     "originalgradual",
+     2.8831170498300707
+    ]
+   ]
+  },
+  {
+   "seed": 103,
+   "rank": 1,
+   "agent": 2.907799635239359,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.895879671227018,
+   "top": [
+    [
+     "rlagent",
+     2.907799635239359
+    ],
+    [
+     "harrington",
+     2.895879671227018
+    ],
+    [
+     "borufsen",
+     2.8930206515244943
+    ],
+    [
+     "tranquilizer",
+     2.8679343309718353
+    ],
+    [
+     "richardhufford",
+     2.847609577003541
+    ]
+   ]
+  },
+  {
+   "seed": 104,
+   "rank": 3,
+   "agent": 2.8804474508660056,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.91851980722161,
+   "top": [
+    [
+     "harrington",
+     2.91851980722161
+    ],
+    [
+     "borufsen",
+     2.8974895384044554
+    ],
+    [
+     "rlagent",
+     2.8804474508660056
+    ],
+    [
+     "originalgradual",
+     2.8637350640769426
+    ],
+    [
+     "gtft",
+     2.8626279863385835
+    ]
+   ]
+  },
+  {
+   "seed": 105,
+   "rank": 2,
+   "agent": 2.891336829774959,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.8965876732267635,
+   "top": [
+    [
+     "harrington",
+     2.8965876732267635
+    ],
+    [
+     "rlagent",
+     2.891336829774959
+    ],
+    [
+     "borufsen",
+     2.884334010299795
+    ],
+    [
+     "zdgtft2",
+     2.8646549733109503
+    ],
+    [
+     "tranquilizer",
+     2.8569566936219606
+    ]
+   ]
+  },
+  {
+   "seed": 106,
+   "rank": 1,
+   "agent": 2.906711100064657,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8986646060633245,
+   "top": [
+    [
+     "rlagent",
+     2.906711100064657
+    ],
+    [
+     "borufsen",
+     2.8986646060633245
+    ],
+    [
+     "harrington",
+     2.8934723345107316
+    ],
+    [
+     "tranquilizer",
+     2.8518283967685583
+    ],
+    [
+     "originalgradual",
+     2.8440893770643183
+    ]
+   ]
+  },
+  {
+   "seed": 107,
+   "rank": 4,
+   "agent": 2.8658521644593673,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8893637101266605,
+   "top": [
+    [
+     "borufsen",
+     2.8893637101266605
+    ],
+    [
+     "harrington",
+     2.8697252532443542
+    ],
+    [
+     "originalgradual",
+     2.8673757637166575
+    ],
+    [
+     "rlagent",
+     2.8658521644593673
+    ],
+    [
+     "gradual",
+     2.8641235070221502
+    ]
+   ]
+  },
+  {
+   "seed": 108,
+   "rank": 1,
+   "agent": 2.8915553949132176,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.886831432964284,
+   "top": [
+    [
+     "rlagent",
+     2.8915553949132176
+    ],
+    [
+     "borufsen",
+     2.886831432964284
+    ],
+    [
+     "harrington",
+     2.8672462494161675
+    ],
+    [
+     "gtft",
+     2.8585630203924333
+    ],
+    [
+     "originalgradual",
+     2.850848019881768
+    ]
+   ]
+  },
+  {
+   "seed": 109,
+   "rank": 1,
+   "agent": 2.9053340593744577,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.899655321763674,
+   "top": [
+    [
+     "rlagent",
+     2.9053340593744577
+    ],
+    [
+     "harrington",
+     2.899655321763674
+    ],
+    [
+     "tranquilizer",
+     2.8712583970447145
+    ],
+    [
+     "richardhufford",
+     2.868641458391293
+    ],
+    [
+     "borufsen",
+     2.8606108016786282
+    ]
+   ]
+  },
+  {
+   "seed": 110,
+   "rank": 3,
+   "agent": 2.8951684624797753,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.9000970343863,
+   "top": [
+    [
+     "borufsen",
+     2.9000970343863
+    ],
+    [
+     "harrington",
+     2.8968939730419687
+    ],
+    [
+     "rlagent",
+     2.8951684624797753
+    ],
+    [
+     "zdgtft2",
+     2.870973302633599
+    ],
+    [
+     "originalgradual",
+     2.867479532723737
+    ]
+   ]
+  },
+  {
+   "seed": 111,
+   "rank": 3,
+   "agent": 2.877449489956012,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.8997503279787686,
+   "top": [
+    [
+     "harrington",
+     2.8997503279787686
+    ],
+    [
+     "borufsen",
+     2.884699556414871
+    ],
+    [
+     "rlagent",
+     2.877449489956012
+    ],
+    [
+     "zdgtft2",
+     2.8729888841037123
+    ],
+    [
+     "richardhufford",
+     2.866744244803449
+    ]
+   ]
+  },
+  {
+   "seed": 112,
+   "rank": 2,
+   "agent": 2.890712007465893,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.904990055658535,
+   "top": [
+    [
+     "harrington",
+     2.904990055658535
+    ],
+    [
+     "rlagent",
+     2.890712007465893
+    ],
+    [
+     "borufsen",
+     2.8805422975640664
+    ],
+    [
+     "zdgtft2",
+     2.8782073891258704
+    ],
+    [
+     "tranquilizer",
+     2.877014432562867
+    ]
+   ]
+  },
+  {
+   "seed": 113,
+   "rank": 5,
+   "agent": 2.8609859393769543,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.9061575668259807,
+   "top": [
+    [
+     "harrington",
+     2.9061575668259807
+    ],
+    [
+     "borufsen",
+     2.9020793560934472
+    ],
+    [
+     "zdgtft2",
+     2.870478874326302
+    ],
+    [
+     "richardhufford",
+     2.8684915796474453
+    ],
+    [
+     "rlagent",
+     2.8609859393769543
+    ]
+   ]
+  },
+  {
+   "seed": 114,
+   "rank": 3,
+   "agent": 2.890227706914239,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8975044453252976,
+   "top": [
+    [
+     "borufsen",
+     2.8975044453252976
+    ],
+    [
+     "harrington",
+     2.892935811356178
+    ],
+    [
+     "rlagent",
+     2.890227706914239
+    ],
+    [
+     "zdgtft2",
+     2.8698994391807084
+    ],
+    [
+     "originalgradual",
+     2.857141970981257
+    ]
+   ]
+  },
+  {
+   "seed": 115,
+   "rank": 2,
+   "agent": 2.8991270565481035,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.9004539128189655,
+   "top": [
+    [
+     "borufsen",
+     2.9004539128189655
+    ],
+    [
+     "rlagent",
+     2.8991270565481035
+    ],
+    [
+     "harrington",
+     2.875759037918599
+    ],
+    [
+     "zdgtft2",
+     2.8707307794863315
+    ],
+    [
+     "gtft",
+     2.8588891403512413
+    ]
+   ]
+  },
+  {
+   "seed": 116,
+   "rank": 2,
+   "agent": 2.893700901905381,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.941933910317207,
+   "top": [
+    [
+     "harrington",
+     2.941933910317207
+    ],
+    [
+     "rlagent",
+     2.893700901905381
+    ],
+    [
+     "borufsen",
+     2.885233052656131
+    ],
+    [
+     "zdgtft2",
+     2.868137695646896
+    ],
+    [
+     "tranquilizer",
+     2.861352573043996
+    ]
+   ]
+  },
+  {
+   "seed": 117,
+   "rank": 9,
+   "agent": 2.8403174200468277,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.889106242683105,
+   "top": [
+    [
+     "borufsen",
+     2.889106242683105
+    ],
+    [
+     "harrington",
+     2.8855344134333056
+    ],
+    [
+     "zdgtft2",
+     2.860505255667927
+    ],
+    [
+     "richardhufford",
+     2.8567650775396185
+    ],
+    [
+     "originalgradual",
+     2.8522294608548826
+    ]
+   ]
+  },
+  {
+   "seed": 118,
+   "rank": 1,
+   "agent": 2.923618889682294,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8933640320228675,
+   "top": [
+    [
+     "rlagent",
+     2.923618889682294
+    ],
+    [
+     "borufsen",
+     2.8933640320228675
+    ],
+    [
+     "harrington",
+     2.8842262320859926
+    ],
+    [
+     "tranquilizer",
+     2.863190365360063
+    ],
+    [
+     "originalgradual",
+     2.8566508171177145
+    ]
+   ]
+  },
+  {
+   "seed": 119,
+   "rank": 3,
+   "agent": 2.87911434158268,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.905312665956109,
+   "top": [
+    [
+     "harrington",
+     2.905312665956109
+    ],
+    [
+     "borufsen",
+     2.8838113028394514
+    ],
+    [
+     "rlagent",
+     2.87911434158268
+    ],
+    [
+     "originalgradual",
+     2.87458286754972
+    ],
+    [
+     "eatherley",
+     2.8709976993969684
+    ]
+   ]
+  },
+  {
+   "seed": 120,
+   "rank": 2,
+   "agent": 2.898167533460171,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.904083619449732,
+   "top": [
+    [
+     "harrington",
+     2.904083619449732
+    ],
+    [
+     "rlagent",
+     2.898167533460171
+    ],
+    [
+     "borufsen",
+     2.8826424373979997
+    ],
+    [
+     "originalgradual",
+     2.8600214142712335
+    ],
+    [
+     "zdgtft2",
+     2.8488288194404277
+    ]
+   ]
+  },
+  {
+   "seed": 121,
+   "rank": 2,
+   "agent": 2.892422907671655,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.914318477409953,
+   "top": [
+    [
+     "harrington",
+     2.914318477409953
+    ],
+    [
+     "rlagent",
+     2.892422907671655
+    ],
+    [
+     "zdgtft2",
+     2.873978057592993
+    ],
+    [
+     "borufsen",
+     2.8682898822102483
+    ],
+    [
+     "tranquilizer",
+     2.86217015589062
+    ]
+   ]
+  },
+  {
+   "seed": 122,
+   "rank": 1,
+   "agent": 2.914981936978386,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.899855653266769,
+   "top": [
+    [
+     "rlagent",
+     2.914981936978386
+    ],
+    [
+     "harrington",
+     2.899855653266769
+    ],
+    [
+     "borufsen",
+     2.878969830992263
+    ],
+    [
+     "tranquilizer",
+     2.867210235655881
+    ],
+    [
+     "zdgtft2",
+     2.8614756201462015
+    ]
+   ]
+  },
+  {
+   "seed": 123,
+   "rank": 2,
+   "agent": 2.880174798963599,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.913694402391233,
+   "top": [
+    [
+     "harrington",
+     2.913694402391233
+    ],
+    [
+     "rlagent",
+     2.880174798963599
+    ],
+    [
+     "gtft",
+     2.8746240106835064
+    ],
+    [
+     "zdgtft2",
+     2.8599673958072462
+    ],
+    [
+     "borufsen",
+     2.849992778327723
+    ]
+   ]
+  },
+  {
+   "seed": 124,
+   "rank": 3,
+   "agent": 2.8576957556195612,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8893854165802897,
+   "top": [
+    [
+     "borufsen",
+     2.8893854165802897
+    ],
+    [
+     "gtft",
+     2.8683277269942486
+    ],
+    [
+     "rlagent",
+     2.8576957556195612
+    ],
+    [
+     "harrington",
+     2.8526283270118156
+    ],
+    [
+     "originalgradual",
+     2.8486321471611427
+    ]
+   ]
+  },
+  {
+   "seed": 125,
+   "rank": 1,
+   "agent": 2.8880348753322225,
+   "bestOther": "originalgradual",
+   "bestOtherScore": 2.867971833562839,
+   "top": [
+    [
+     "rlagent",
+     2.8880348753322225
+    ],
+    [
+     "originalgradual",
+     2.867971833562839
+    ],
+    [
+     "harrington",
+     2.864728639567327
+    ],
+    [
+     "borufsen",
+     2.864421482768153
+    ],
+    [
+     "richardhufford",
+     2.8542147123292505
+    ]
+   ]
+  },
+  {
+   "seed": 126,
+   "rank": 2,
+   "agent": 2.866172482410049,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8923798560778025,
+   "top": [
+    [
+     "borufsen",
+     2.8923798560778025
+    ],
+    [
+     "rlagent",
+     2.866172482410049
+    ],
+    [
+     "harrington",
+     2.866161297563384
+    ],
+    [
+     "tranquilizer",
+     2.854819717630123
+    ],
+    [
+     "originalgradual",
+     2.836462981316407
+    ]
+   ]
+  },
+  {
+   "seed": 127,
+   "rank": 2,
+   "agent": 2.8795827872832986,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.8829187128535785,
+   "top": [
+    [
+     "borufsen",
+     2.8829187128535785
+    ],
+    [
+     "rlagent",
+     2.8795827872832986
+    ],
+    [
+     "originalgradual",
+     2.8786643995131196
+    ],
+    [
+     "richardhufford",
+     2.8737714885873387
+    ],
+    [
+     "gtft",
+     2.8653602020663267
+    ]
+   ]
+  },
+  {
+   "seed": 128,
+   "rank": 6,
+   "agent": 2.8437599232219157,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.893824955137101,
+   "top": [
+    [
+     "harrington",
+     2.893824955137101
+    ],
+    [
+     "borufsen",
+     2.8758049730875137
+    ],
+    [
+     "zdgtft2",
+     2.8641738227532034
+    ],
+    [
+     "originalgradual",
+     2.858823112934836
+    ],
+    [
+     "tidemanchieruzzi",
+     2.844126880353141
+    ]
+   ]
+  },
+  {
+   "seed": 129,
+   "rank": 2,
+   "agent": 2.875126336268371,
+   "bestOther": "harrington",
+   "bestOtherScore": 2.888171087524847,
+   "top": [
+    [
+     "harrington",
+     2.888171087524847
+    ],
+    [
+     "rlagent",
+     2.875126336268371
+    ],
+    [
+     "borufsen",
+     2.87082321851346
+    ],
+    [
+     "zdgtft2",
+     2.8610171665089865
+    ],
+    [
+     "gradual",
+     2.8495780876420462
+    ]
+   ]
+  },
+  {
+   "seed": 130,
+   "rank": 3,
+   "agent": 2.874804774291818,
+   "bestOther": "borufsen",
+   "bestOtherScore": 2.887787215647793,
+   "top": [
+    [
+     "borufsen",
+     2.887787215647793
+    ],
+    [
+     "harrington",
+     2.875950619125374
+    ],
+    [
+     "rlagent",
+     2.874804774291818
+    ],
+    [
+     "richardhufford",
+     2.8639755085069676
+    ],
+    [
+     "tranquilizer",
+     2.8615539558093364
+    ]
+   ]
+  }
+ ]
+}
