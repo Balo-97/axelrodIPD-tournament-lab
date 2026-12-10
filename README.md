@@ -3,10 +3,10 @@
 Recreate Axelrod's second Prisoner's Dilemma tournament in your browser, watch any match move
 by move, and see how two reinforcement-learning agents trained against the field play it.
 
-- **Play with it:** <https://balo-97.github.io/axelrod-tournament-lab/>
+- **Play with it:** <https://balo-97.github.io/axelrodIPD-tournament-lab/>
 - **How it works** (the game, the agents, their lookup tables, the z-transforms):
-  <https://balo-97.github.io/axelrod-tournament-lab/guide.html>
-- **Learning Agents Report:** <https://balo-97.github.io/axelrod-tournament-lab/report/>
+  <https://balo-97.github.io/axelrodIPD-tournament-lab/guide.html>
+- **Learning Agents Report:** <https://balo-97.github.io/axelrodIPD-tournament-lab/report/>
 
 The app is plain HTML and JavaScript with no build step and nothing to install. To run it
 locally, open `index.html` in a browser.
@@ -73,7 +73,7 @@ first-tournament program, so `js/strategies.js` translates
 Two agents were trained in Python against the axelrod library and all 48 strategies, with
 Axelrod's random end (each move ends the match with chance p = 0.00346), and then frozen. The
 app plays both move for move like Python: in a 49-player reference tournament every one of the
-6,125 matches agrees. The [guide](https://balo-97.github.io/axelrod-tournament-lab/guide.html)
+6,125 matches agrees. The [guide](https://balo-97.github.io/axelrodIPD-tournament-lab/guide.html)
 explains how they learn and decide in plain language; the reports give every number.
 
 | | Q-learning agent | PPO agent |
